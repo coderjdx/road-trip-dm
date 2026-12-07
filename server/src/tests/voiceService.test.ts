@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_SETTINGS, normalizeGeminiModel } from '../db.js';
-import { pcmToWav, synthesizeSpeech } from '../voiceService.js';
+import { formatVoiceApiError, pcmToWav, synthesizeSpeech } from '../voiceService.js';
 
 test('normalizeGeminiModel upgrades retired 1.x/2.x and blank models to gemini-3.5-flash-lite', () => {
   assert.equal(normalizeGeminiModel(undefined), 'gemini-3.5-flash-lite');
@@ -34,4 +34,21 @@ test('synthesizeSpeech returns null when provider is demo', async () => {
     provider: 'demo',
   });
   assert.equal(res, null);
+});
+
+test('formatVoiceApiError formats 429 quota and JSON error messages cleanly without raw braces', () => {
+  const quotaMsg = formatVoiceApiError(
+    'Gemini TTS (gemini-3.8-flash-lite-tts)',
+    429,
+    '{"error":{"code":429,"message":"You exceeded your current quota"}}',
+  );
+  assert.ok(quotaMsg.includes('quota/rate limit reached (429)'));
+  assert.equal(quotaMsg.includes('{'), false);
+
+  const jsonMsg = formatVoiceApiError(
+    'Gemini TTS (gemini-3.8-flash-tts)',
+    503,
+    '{"error":{"code":503,"message":"Service temporarily unavailable"}}',
+  );
+  assert.equal(jsonMsg, 'Gemini TTS (gemini-3.8-flash-tts) failed (503): Service temporarily unavailable');
 });

@@ -12,6 +12,45 @@ export const GEMINI_DM_VOICES = [
 
 const GEMINI_TTS_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
 
+const MAX_TTS_CACHE_ENTRIES = 24;
+type CachedAudio = { buffer: Buffer; contentType: string; engine: string };
+const ttsCache = new Map<string, CachedAudio>();
+
+function getCachedTts(key: string): CachedAudio | undefined {
+  const hit = ttsCache.get(key);
+  if (!hit) return undefined;
+  ttsCache.delete(key);
+  ttsCache.set(key, hit);
+  return hit;
+}
+
+function setCachedTts(key: string, value: CachedAudio): void {
+  if (ttsCache.has(key)) {
+    ttsCache.delete(key);
+  }
+  ttsCache.set(key, value);
+  while (ttsCache.size > MAX_TTS_CACHE_ENTRIES) {
+    const oldestKey = ttsCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    ttsCache.delete(oldestKey);
+  }
+}
+
+export function formatVoiceApiError(label: string, status: number, errText: string): string {
+  if (status === 429) {
+    return `${label} quota/rate limit reached (429). Wait a minute or check your Google AI Studio plan & billing.`;
+  }
+  try {
+    const parsed = JSON.parse(errText) as { error?: { message?: unknown } };
+    if (parsed?.error?.message) {
+      return `${label} failed (${status}): ${String(parsed.error.message).slice(0, 180)}`;
+    }
+  } catch {
+    // ignore non-JSON error bodies
+  }
+  return `${label} failed (${status}): ${errText.slice(0, 180)}`;
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -177,22 +216,32 @@ export async function synthesizeSpeech(
   const geminiKey = settings.geminiApiKey || process.env.GEMINI_API_KEY;
   if (settings.provider === 'gemini' && geminiKey) {
     const voiceName = overrideVoice || settings.geminiVoice || 'Charon';
+    const cacheKey = `gemini:${voiceName}:${trimmed}`;
+    const cached = getCachedTts(cacheKey);
+    if (cached) return cached;
+
     let lastError = 'Gemini TTS failed.';
 
     for (const model of GEMINI_TTS_MODELS) {
-      let attempt = await callGeminiTtsModel(geminiKey, model, trimmed, voiceName, false);
-      if (!attempt.ok && attempt.status === 400) {
-        attempt = await callGeminiTtsModel(geminiKey, model, trimmed, voiceName, true);
-      }
-      if (attempt.ok && attempt.audio) {
-        return {
-          ...attempt.audio,
-          engine: `${model}:${voiceName}`,
-        };
-      }
-      lastError = `Gemini TTS (${model}) failed (${attempt.status}): ${attempt.errText.slice(0, 220)}`;
-      if (attempt.status !== 404) {
-        break;
+      try {
+        let attempt = await callGeminiTtsModel(geminiKey, model, trimmed, voiceName, false);
+        if (!attempt.ok && attempt.status === 400) {
+          attempt = await callGeminiTtsModel(geminiKey, model, trimmed, voiceName, true);
+        }
+        if (attempt.ok && attempt.audio) {
+          const result: CachedAudio = {
+            ...attempt.audio,
+            engine: `${model}:${voiceName}`,
+          };
+          setCachedTts(cacheKey, result);
+          return result;
+        }
+        lastError = formatVoiceApiError(`Gemini TTS (${model})`, attempt.status, attempt.errText);
+        if (![404, 429, 500, 502, 503, 504].includes(attempt.status)) {
+          break;
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : `Gemini TTS (${model}) failed.`;
       }
     }
 
@@ -201,6 +250,10 @@ export async function synthesizeSpeech(
 
   const openaiKey = settings.openaiApiKey || process.env.OPENAI_API_KEY;
   if (settings.provider === 'openai' && openaiKey) {
+    const cacheKey = `openai:onyx:${trimmed}`;
+    const cached = getCachedTts(cacheKey);
+    if (cached) return cached;
+
     const res = await fetchWithTimeout(
       'https://api.openai.com/v1/audio/speech',
       {
@@ -222,15 +275,17 @@ export async function synthesizeSpeech(
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`OpenAI TTS failed (${res.status}): ${errText.slice(0, 200)}`);
+      throw new Error(formatVoiceApiError('OpenAI TTS', res.status, errText));
     }
 
     const arrayBuf = await res.arrayBuffer();
-    return {
+    const result: CachedAudio = {
       buffer: Buffer.from(arrayBuf),
       contentType: 'audio/mpeg',
       engine: 'openai-tts:onyx',
     };
+    setCachedTts(cacheKey, result);
+    return result;
   }
 
   return null;
