@@ -1,4 +1,4 @@
-package com.roadsidedm.app
+package com.roadtripdm.app
 
 import android.Manifest
 import android.os.Bundle
@@ -59,31 +59,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.roadsidedm.app.model.DriveUiState
-import com.roadsidedm.app.model.VoiceState
-import com.roadsidedm.app.ui.theme.ArcaneViolet
-import com.roadsidedm.app.ui.theme.CrimsonRx
-import com.roadsidedm.app.ui.theme.EmeraldMic
-import com.roadsidedm.app.ui.theme.LanternGold
-import com.roadsidedm.app.ui.theme.Obsidian
-import com.roadsidedm.app.ui.theme.RoadsideTheme
-import com.roadsidedm.app.ui.theme.SlateCard
-import com.roadsidedm.app.voice.HandsFreeVoiceController
+import com.roadtripdm.app.model.DriveUiState
+import com.roadtripdm.app.model.VoiceState
+import com.roadtripdm.app.ui.theme.ArcaneViolet
+import com.roadtripdm.app.ui.theme.CrimsonRx
+import com.roadtripdm.app.ui.theme.EmeraldMic
+import com.roadtripdm.app.ui.theme.LanternGold
+import com.roadtripdm.app.ui.theme.Obsidian
+import com.roadtripdm.app.ui.theme.RoadTripTheme
+import com.roadtripdm.app.ui.theme.SlateCard
+import com.roadtripdm.app.voice.HandsFreeVoiceController
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val controller = (application as RoadsideApplication).voiceController
+        val controller = (application as RoadTripApplication).voiceController
         setContent {
-            RoadsideTheme {
-                RoadsidePhoneApp(controller)
+            RoadTripTheme {
+                RoadTripPhoneApp(controller)
             }
         }
     }
 }
 
 @Composable
-private fun RoadsidePhoneApp(controller: HandsFreeVoiceController) {
+private fun RoadTripPhoneApp(controller: HandsFreeVoiceController) {
     val state by controller.uiState.collectAsState()
     var currentTab by remember { mutableStateOf(0) }
 
@@ -203,7 +203,7 @@ private fun DriveTab(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Roadside DM", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = LanternGold)
+            Text("Road Trip DM", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = LanternGold)
             Spacer(Modifier.height(8.dp))
             Text(
                 if (state.connected) "Connected to server. Choose an adventure to start hands-free DM mode."

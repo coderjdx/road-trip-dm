@@ -1,9 +1,9 @@
-package com.roadsidedm.app
+package com.roadtripdm.app
 
 import android.app.Application
-import com.roadsidedm.app.voice.HandsFreeVoiceController
+import com.roadtripdm.app.voice.HandsFreeVoiceController
 
-class RoadsideApplication : Application() {
+class RoadTripApplication : Application() {
     lateinit var voiceController: HandsFreeVoiceController
         private set
 

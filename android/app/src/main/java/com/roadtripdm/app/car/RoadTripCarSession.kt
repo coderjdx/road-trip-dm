@@ -1,13 +1,13 @@
-package com.roadsidedm.app.car
+package com.roadtripdm.app.car
 
 import android.content.Intent
 import androidx.car.app.Screen
 import androidx.car.app.Session
-import com.roadsidedm.app.RoadsideApplication
+import com.roadtripdm.app.RoadTripApplication
 
-class RoadsideCarSession : Session() {
+class RoadTripCarSession : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
-        val controller = (carContext.applicationContext as RoadsideApplication).voiceController
+        val controller = (carContext.applicationContext as RoadTripApplication).voiceController
         return if (controller.uiState.value.activeCampaign != null) {
             ActiveDriveCarScreen(carContext, controller)
         } else {

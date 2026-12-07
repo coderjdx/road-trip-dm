@@ -1,4 +1,4 @@
-package com.roadsidedm.app.car
+package com.roadtripdm.app.car
 
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
@@ -9,7 +9,7 @@ import androidx.car.app.model.Row
 import androidx.car.app.model.SectionedItemList
 import androidx.car.app.model.Template
 import androidx.lifecycle.lifecycleScope
-import com.roadsidedm.app.voice.HandsFreeVoiceController
+import com.roadtripdm.app.voice.HandsFreeVoiceController
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -29,7 +29,7 @@ class CampaignSelectCarScreen(
     override fun onGetTemplate(): Template {
         val state = controller.uiState.value
         val builder = ListTemplate.Builder()
-            .setTitle("Roadside DM — Adventures")
+            .setTitle("Road Trip DM — Adventures")
             .setHeaderAction(Action.APP_ICON)
 
         if (!state.connected) {

@@ -1,6 +1,6 @@
-# Roadside DM — Hands-Free D&D 5.5e Voice Dungeon Master
+# Road Trip DM — Hands-Free D&D 5.5e Voice Dungeon Master
 
-Roadside DM is a hands-free D&D 5.5e (2024 Revised Core Rules) Dungeon Master designed for car rides, featuring a **Web App**, a **shared Node/SQLite backend**, and a **native Android + Android Auto** companion.
+Road Trip DM is a hands-free D&D 5.5e (2024 Revised Core Rules) Dungeon Master designed for car rides, featuring a **Web App**, a **shared Node/SQLite backend**, and a **native Android + Android Auto** companion.
 
 ## Key Features
 1. **Hands-Free Voice Loop**: Once DM mode starts, the DM speaks via TTS and automatically opens the mic to listen. Supports **Conversational mode** (`"Pause DM"` / `"Hey DM"` / `"End Turn"` / `"Recap"` / `"Repeat"`) and **Strict Wake-Word mode** so car side-chatter is ignored.
@@ -21,7 +21,7 @@ Roadside DM is a hands-free D&D 5.5e (2024 Revised Core Rules) Dungeon Master de
 Requires **Node.js 22+** (uses built-in `node:sqlite`).
 
 ```bash
-cd /Users/michdeleon/.gemini/antigravity/scratch/roadside-dm
+cd /Users/michdeleon/.gemini/antigravity/scratch/road-trip-dm
 npm install
 npm run dev
 ```
@@ -50,7 +50,7 @@ Open **Settings** in the Web or Android app:
 
 1. On D&D Beyond, open your character sheet -> **Character Settings -> Character Privacy -> Public**.
 2. Copy the character URL (e.g., `https://www.dndbeyond.com/characters/123456789`) or numeric ID.
-3. In Roadside DM -> **Characters**, paste the URL/ID and click **Import** (or use **Paste Raw JSON Instead** if needed).
+3. In Road Trip DM -> **Characters**, paste the URL/ID and click **Import** (or use **Paste Raw JSON Instead** if needed).
 
 ---
 
@@ -68,7 +68,7 @@ Open **Settings** in the Web or Android app:
 Build the debug APK:
 
 ```bash
-cd /Users/michdeleon/.gemini/antigravity/scratch/roadside-dm/android
+cd /Users/michdeleon/.gemini/antigravity/scratch/road-trip-dm/android
 ./build_apk.sh
 ```
 

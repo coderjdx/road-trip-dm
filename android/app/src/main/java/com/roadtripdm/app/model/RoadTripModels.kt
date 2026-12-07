@@ -1,4 +1,4 @@
-package com.roadsidedm.app.model
+package com.roadtripdm.app.model
 
 enum class VoiceState {
     IDLE,

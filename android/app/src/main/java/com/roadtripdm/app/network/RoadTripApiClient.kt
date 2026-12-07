@@ -1,14 +1,14 @@
-package com.roadsidedm.app.network
+package com.roadtripdm.app.network
 
-import com.roadsidedm.app.model.AdventureSummary
-import com.roadsidedm.app.model.CampaignSummary
-import com.roadsidedm.app.model.CharacterSummary
-import com.roadsidedm.app.model.CombatSummary
-import com.roadsidedm.app.model.CombatantSummary
-import com.roadsidedm.app.model.PendingReactionSummary
-import com.roadsidedm.app.model.ServerSettings
-import com.roadsidedm.app.model.TranscriptEntry
-import com.roadsidedm.app.model.TurnEconomySummary
+import com.roadtripdm.app.model.AdventureSummary
+import com.roadtripdm.app.model.CampaignSummary
+import com.roadtripdm.app.model.CharacterSummary
+import com.roadtripdm.app.model.CombatSummary
+import com.roadtripdm.app.model.CombatantSummary
+import com.roadtripdm.app.model.PendingReactionSummary
+import com.roadtripdm.app.model.ServerSettings
+import com.roadtripdm.app.model.TranscriptEntry
+import com.roadtripdm.app.model.TurnEconomySummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -33,7 +33,7 @@ data class CombatActionResponse(
     val rollSummary: String?
 )
 
-class RoadsideApiClient(private var baseUrl: String) {
+class RoadTripApiClient(private var baseUrl: String) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -327,7 +327,7 @@ class RoadsideApiClient(private var baseUrl: String) {
         return TranscriptEntry(
             id = o.getString("id"),
             role = o.optString("role", "dm"),
-            speakerName = o.optString("speakerName", "Roadside DM"),
+            speakerName = o.optString("speakerName", "Road Trip DM"),
             content = o.optString("content", ""),
             rollSummary = rollSummary
         )

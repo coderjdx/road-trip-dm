@@ -1,5 +1,5 @@
 <resources>
-    <style name="Theme.RoadsideDM" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.RoadTripDM" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">#090B10</item>
         <item name="android:navigationBarColor">#090B10</item>
     </style>

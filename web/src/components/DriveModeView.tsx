@@ -19,7 +19,7 @@ import type {
   DiceRollRecord,
   PendingReaction,
   TranscriptMessage,
-} from '@roadside-dm/shared';
+} from '@road-trip-dm/shared';
 import type { MaskedSettings } from '../api';
 import type { VoiceLoopStatus } from '../hooks/useHandsFreeVoice';
 

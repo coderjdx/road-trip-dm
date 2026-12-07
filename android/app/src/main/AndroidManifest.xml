@@ -12,14 +12,14 @@
     </queries>
 
     <application
-        android:name=".RoadsideApplication"
+        android:name=".RoadTripApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.RoadsideDM">
+        android:theme="@style/Theme.RoadTripDM">
 
         <!-- Android Auto Car App Library Metadata -->
         <meta-data
@@ -32,7 +32,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.RoadsideDM">
+            android:theme="@style/Theme.RoadTripDM">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -41,7 +41,7 @@
 
         <!-- Android Auto Service -->
         <service
-            android:name=".car.RoadsideCarAppService"
+            android:name=".car.RoadTripCarAppService"
             android:exported="true"
             android:label="@string/app_name">
             <intent-filter>

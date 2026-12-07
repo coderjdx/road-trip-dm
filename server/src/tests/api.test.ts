@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 import { createApp } from '../app.js';
-import { RoadsideDatabase } from '../db.js';
+import { RoadTripDatabase } from '../db.js';
 
 async function startTestServer() {
-  const db = new RoadsideDatabase(':memory:');
+  const db = new RoadTripDatabase(':memory:');
   const app = createApp(db);
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

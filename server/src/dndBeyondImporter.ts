@@ -11,7 +11,7 @@ import {
   type InventoryItem55e,
   type Spell55e,
   type Weapon55e,
-} from '@roadside-dm/shared';
+} from '@road-trip-dm/shared';
 
 const ABILITY_ID_MAP: Record<number, AbilityKey> = {
   1: 'str',
@@ -88,7 +88,7 @@ export async function fetchDndBeyondCharacter(characterId: string): Promise<unkn
       method: 'GET',
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'RoadsideDM/1.0 (+https://github.com/roadside-dm)',
+        'User-Agent': 'RoadTripDM/1.0 (+https://github.com/road-trip-dm)',
       },
       signal: controller.signal,
     });

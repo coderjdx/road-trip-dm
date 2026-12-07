@@ -1,4 +1,4 @@
-package com.roadsidedm.app.voice
+package com.roadtripdm.app.voice
 
 import android.Manifest
 import android.content.Context
@@ -16,11 +16,11 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.content.ContextCompat
-import com.roadsidedm.app.model.CampaignSummary
-import com.roadsidedm.app.model.DriveUiState
-import com.roadsidedm.app.model.TranscriptEntry
-import com.roadsidedm.app.model.VoiceState
-import com.roadsidedm.app.network.RoadsideApiClient
+import com.roadtripdm.app.model.CampaignSummary
+import com.roadtripdm.app.model.DriveUiState
+import com.roadtripdm.app.model.TranscriptEntry
+import com.roadtripdm.app.model.VoiceState
+import com.roadtripdm.app.network.RoadTripApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,12 +34,12 @@ import java.util.Locale
 import java.util.UUID
 
 class HandsFreeVoiceController(private val appContext: Context) : TextToSpeech.OnInitListener {
-    private val prefs = appContext.getSharedPreferences("roadside_dm_prefs", Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences("road_trip_dm_prefs", Context.MODE_PRIVATE)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val initialUrl = prefs.getString("server_url", "http://10.0.2.2:3001") ?: "http://10.0.2.2:3001"
-    private val api = RoadsideApiClient(initialUrl)
+    private val api = RoadTripApiClient(initialUrl)
 
     private val _uiState = MutableStateFlow(DriveUiState(serverUrl = initialUrl))
     val uiState: StateFlow<DriveUiState> = _uiState.asStateFlow()

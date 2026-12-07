@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PREMADE_CHARACTERS } from '@roadside-dm/shared';
+import { PREMADE_CHARACTERS } from '@road-trip-dm/shared';
 import {
   advanceTurn,
   applyHpChange,

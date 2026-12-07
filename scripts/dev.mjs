@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
 
 const processes = [
-  spawn('npm', ['run', 'dev', '-w', '@roadside-dm/server'], { stdio: 'inherit', shell: true }),
-  spawn('npm', ['run', 'dev', '-w', '@roadside-dm/web'], { stdio: 'inherit', shell: true }),
+  spawn('npm', ['run', 'dev', '-w', '@road-trip-dm/server'], { stdio: 'inherit', shell: true }),
+  spawn('npm', ['run', 'dev', '-w', '@road-trip-dm/web'], { stdio: 'inherit', shell: true }),
 ];
 
 function shutdown(signal) {

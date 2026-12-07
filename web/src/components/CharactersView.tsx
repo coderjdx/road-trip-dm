@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Download, Plus, Shield, Sparkles, Swords, Trash2, UserCheck } from 'lucide-react';
-import type { Character55e, WeaponMastery } from '@roadside-dm/shared';
+import type { Character55e, WeaponMastery } from '@road-trip-dm/shared';
 import { api } from '../api';
 
 interface CharactersViewProps {

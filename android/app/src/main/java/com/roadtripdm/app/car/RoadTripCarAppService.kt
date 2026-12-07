@@ -1,11 +1,11 @@
-package com.roadsidedm.app.car
+package com.roadtripdm.app.car
 
 import android.content.Intent
 import androidx.car.app.CarAppService
 import androidx.car.app.Session
 import androidx.car.app.validation.HostValidator
 
-class RoadsideCarAppService : CarAppService() {
+class RoadTripCarAppService : CarAppService() {
     override fun createHostValidator(): HostValidator {
         // Allows testing on Desktop Head Unit & Android Auto Developer Mode.
         // For Google Play production release, use HostValidator.Builder(applicationContext)
@@ -14,6 +14,6 @@ class RoadsideCarAppService : CarAppService() {
     }
 
     override fun onCreateSession(): Session {
-        return RoadsideCarSession()
+        return RoadTripCarSession()
     }
 }

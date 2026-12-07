@@ -6,7 +6,7 @@ import type {
   PendingReaction,
   StarterAdventure,
   TranscriptMessage,
-} from '@roadside-dm/shared';
+} from '@road-trip-dm/shared';
 
 export interface MaskedSettings {
   provider: 'demo' | 'gemini' | 'openai';

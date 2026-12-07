@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: roadside-dm
+    name: road-trip-dm
     runtime: node
     plan: free
     buildCommand: npm install && npm run build

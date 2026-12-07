@@ -1,4 +1,4 @@
-package com.roadsidedm.app.car
+package com.roadtripdm.app.car
 
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
@@ -8,7 +8,7 @@ import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.lifecycle.lifecycleScope
-import com.roadsidedm.app.voice.HandsFreeVoiceController
+import com.roadtripdm.app.voice.HandsFreeVoiceController
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 

@@ -1,5 +1,5 @@
 {
-  "name": "@roadside-dm/web",
+  "name": "@road-trip-dm/web",
   "version": "1.0.0",
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@roadside-dm/shared": "1.0.0",
+    "@road-trip-dm/shared": "1.0.0",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

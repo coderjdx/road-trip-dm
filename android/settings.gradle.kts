@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "RoadsideDM"
+rootProject.name = "RoadTripDM"
 include(":app")

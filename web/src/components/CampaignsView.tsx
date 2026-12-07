@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Compass, MapPin, Play, Plus, RotateCcw, Trash2, Users } from 'lucide-react';
-import type { Campaign, Character55e, StarterAdventure } from '@roadside-dm/shared';
+import type { Campaign, Character55e, StarterAdventure } from '@road-trip-dm/shared';
 import { api } from '../api';
 
 interface CampaignsViewProps {

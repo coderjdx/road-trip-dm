@@ -1,5 +1,5 @@
 {
-  "name": "@roadside-dm/server",
+  "name": "@road-trip-dm/server",
   "version": "1.0.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -10,7 +10,7 @@
     "test": "node --test dist/tests/*.test.js"
   },
   "dependencies": {
-    "@roadside-dm/shared": "1.0.0",
+    "@road-trip-dm/shared": "1.0.0",
     "cors": "^2.8.5",
     "express": "^4.21.2"
   },

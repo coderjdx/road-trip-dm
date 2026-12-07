@@ -10,7 +10,7 @@ import {
   type EnemyTemplate,
   type PendingReaction,
   type TurnEconomy,
-} from '@roadside-dm/shared';
+} from '@road-trip-dm/shared';
 
 export function createEmptyCombatState(): CombatState {
   return {

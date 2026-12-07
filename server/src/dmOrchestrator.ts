@@ -16,7 +16,7 @@ import {
   type EnemyTemplate,
   type PendingReaction,
   type TranscriptMessage,
-} from '@roadside-dm/shared';
+} from '@road-trip-dm/shared';
 import {
   advanceTurn,
   applyHpChange,
@@ -150,7 +150,7 @@ function buildSystemPrompt(
     spells: c.spells.map((s) => `${s.name} (L${s.level}, ${s.castingTime})`),
   }));
 
-  return `You are Roadside DM, a crisp, engaging Dungeon Master running D&D 5.5e (2024 Revised Rules) completely hands-free for players in a car.
+  return `You are Road Trip DM, a crisp, engaging Dungeon Master running D&D 5.5e (2024 Revised Rules) completely hands-free for players in a car.
 
 CRITICAL RULES:
 1. NEVER assume player actions, movement, or decisions. Describe the situation and ask the specific player what they do.
@@ -472,7 +472,7 @@ function runEnemyTurnsUntilPlayerOrReaction(
         makeMessage(
           current.id,
           'dm',
-          'Roadside DM',
+          'Road Trip DM',
           'The party has fallen unconscious! Combat pauses—let me know if you want to roll Death Saves or retry the encounter.',
         ),
       );
@@ -509,7 +509,7 @@ function runEnemyTurnsUntilPlayerOrReaction(
           makeMessage(
             current.id,
             'dm',
-            'Roadside DM',
+            'Road Trip DM',
             `${active.name} attacks ${target.name} and rolls ${atkRoll.total} against AC ${target.ac}, threatening ${dmgRoll.total} damage! ${target.name}, you have your Reaction available (${rxList}). Do you want to use it?`,
             [atkRoll, dmgRoll],
           ),
@@ -528,7 +528,7 @@ function runEnemyTurnsUntilPlayerOrReaction(
         makeMessage(
           current.id,
           'dm',
-          'Roadside DM',
+          'Road Trip DM',
           `${active.name} strikes ${target.name} (${atkRoll.total} vs AC ${target.ac}) for ${dmgRoll.total} damage!${extra}`,
           [atkRoll, dmgRoll],
         ),
@@ -538,7 +538,7 @@ function runEnemyTurnsUntilPlayerOrReaction(
         makeMessage(
           current.id,
           'dm',
-          'Roadside DM',
+          'Road Trip DM',
           `${active.name} lunges at ${target.name} with a ${atkRoll.total}, missing AC ${target.ac}.`,
           [atkRoll],
         ),
@@ -554,7 +554,7 @@ function runEnemyTurnsUntilPlayerOrReaction(
       makeMessage(
         current.id,
         'dm',
-        'Roadside DM',
+        'Road Trip DM',
         `Round ${current.combat.round}: ${nextActive.name} (${nextActive.playerName || 'Player'}), it is your turn (${nextActive.currentHp}/${nextActive.maxHp} HP). What do you do?`,
       ),
     );
@@ -946,7 +946,7 @@ export async function processPlayerTurn(params: {
   const dmMsg = makeMessage(
     updatedCampaign.id,
     'dm',
-    'Roadside DM',
+    'Road Trip DM',
     spokenText,
     actionExec.rolls,
     unusedHint,
@@ -978,7 +978,7 @@ export function endCurrentTurn(params: {
         makeMessage(
           params.campaign.id,
           'dm',
-          'Roadside DM',
+          'Road Trip DM',
           'You are not currently in combat. Tell me what the party does next!',
         ),
       ],
@@ -1032,7 +1032,7 @@ export function resolvePendingReaction(params: {
     return {
       campaign: params.campaign,
       messages: [
-        makeMessage(params.campaign.id, 'dm', 'Roadside DM', 'There is no pending Reaction right now.'),
+        makeMessage(params.campaign.id, 'dm', 'Road Trip DM', 'There is no pending Reaction right now.'),
       ],
       rolls: [],
       pendingReaction: null,
@@ -1061,7 +1061,7 @@ export function resolvePendingReaction(params: {
           makeMessage(
             current.id,
             'dm',
-            'Roadside DM',
+            'Road Trip DM',
             `${target.name} flashes a Reaction to cast Shield, raising AC to ${boostedAc}! ${pending.triggeringActorName}'s attack (${incoming}) now misses completely!`,
           ),
         );
@@ -1073,7 +1073,7 @@ export function resolvePendingReaction(params: {
           makeMessage(
             current.id,
             'dm',
-            'Roadside DM',
+            'Road Trip DM',
             `${target.name} casts Shield (AC ${boostedAc}), but ${pending.triggeringActorName}'s attack (${incoming}) still pierces through for ${dmg} damage!`,
           ),
         );
@@ -1086,7 +1086,7 @@ export function resolvePendingReaction(params: {
         makeMessage(
           current.id,
           'dm',
-          'Roadside DM',
+          'Road Trip DM',
           `${target.name} reacts with Absorb Elements, halving the damage to ${dmg} HP!`,
         ),
       );
@@ -1114,7 +1114,7 @@ export function resolvePendingReaction(params: {
           makeMessage(
             current.id,
             'dm',
-            'Roadside DM',
+            'Road Trip DM',
             `${target.name} lashes out with an Opportunity Attack (${atk.total} to hit) and deals ${dmg.total} damage to ${pending.triggeringActorName}!`,
             rolls,
           ),
@@ -1124,7 +1124,7 @@ export function resolvePendingReaction(params: {
           makeMessage(
             current.id,
             'dm',
-            'Roadside DM',
+            'Road Trip DM',
             `${target.name} swings an Opportunity Attack (${atk.total}) as ${pending.triggeringActorName} slips away, just missing!`,
             rolls,
           ),
@@ -1137,7 +1137,7 @@ export function resolvePendingReaction(params: {
         makeMessage(
           current.id,
           'dm',
-          'Roadside DM',
+          'Road Trip DM',
           `${target.name} uses their Reaction (${params.reactionChoice || pending.availableReactions[0]}), reducing the impact to ${dmg} damage.`,
         ),
       );
@@ -1151,7 +1151,7 @@ export function resolvePendingReaction(params: {
       makeMessage(
         current.id,
         'dm',
-        'Roadside DM',
+        'Road Trip DM',
         `${target.name} saves their Reaction and takes ${dmg} damage (now ${hpRes.updatedCombatant?.currentHp ?? 0}/${target.maxHp} HP).${extra}`,
       ),
     );

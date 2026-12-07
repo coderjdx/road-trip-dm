@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rollD20Test, rollDice } from '@roadside-dm/shared';
+import { rollD20Test, rollDice } from '@road-trip-dm/shared';
 
 test('rollDice parses standard formulas and calculates totals accurately', () => {
   const r = rollDice('2d6+3', { rollerName: 'Bram', label: 'Greatsword' });

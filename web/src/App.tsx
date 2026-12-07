@@ -6,7 +6,7 @@ import type {
   PendingReaction,
   StarterAdventure,
   TranscriptMessage,
-} from '@roadside-dm/shared';
+} from '@road-trip-dm/shared';
 import { api, type MaskedSettings } from './api';
 import { CampaignsView } from './components/CampaignsView';
 import { CharactersView } from './components/CharactersView';
@@ -198,7 +198,7 @@ export function App() {
               DM
             </div>
             <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-white">Roadside DM</h1>
+              <h1 className="text-lg font-extrabold tracking-tight text-white">Road Trip DM</h1>
               <p className="text-xs text-slate-400">Hands-Free D&amp;D 5.5e Voice Companion</p>
             </div>
           </div>

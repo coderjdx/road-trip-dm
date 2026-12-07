@@ -1,4 +1,4 @@
-package com.roadsidedm.app.ui.theme
+package com.roadtripdm.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -12,7 +12,7 @@ val EmeraldMic = Color(0xFF10B981)
 val ArcaneViolet = Color(0xFF8B5CF6)
 val CrimsonRx = Color(0xFFEF4444)
 
-private val RoadsideDarkColors = darkColorScheme(
+private val RoadTripDarkColors = darkColorScheme(
     primary = LanternGold,
     secondary = EmeraldMic,
     tertiary = ArcaneViolet,
@@ -25,9 +25,9 @@ private val RoadsideDarkColors = darkColorScheme(
 )
 
 @Composable
-fun RoadsideTheme(content: @Composable () -> Unit) {
+fun RoadTripTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = RoadsideDarkColors,
+        colorScheme = RoadTripDarkColors,
         content = content
     )
 }

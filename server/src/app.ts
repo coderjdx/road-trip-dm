@@ -14,9 +14,9 @@ import {
   type Campaign,
   type Character55e,
   type TranscriptMessage,
-} from '@roadside-dm/shared';
+} from '@road-trip-dm/shared';
 import { createEmptyCombatState } from './combatEngine.js';
-import type { RoadsideDatabase } from './db.js';
+import type { RoadTripDatabase } from './db.js';
 import {
   buildRecapNarration,
   endCurrentTurn,
@@ -29,7 +29,7 @@ import {
   parseDndBeyondPayload,
 } from './dndBeyondImporter.js';
 
-function maskSettings(db: RoadsideDatabase) {
+function maskSettings(db: RoadTripDatabase) {
   const s = db.getSettings();
   return {
     provider: s.provider,
@@ -46,13 +46,13 @@ function maskSettings(db: RoadsideDatabase) {
   };
 }
 
-function resolvePartyCharacters(db: RoadsideDatabase, partyIds: string[]): Character55e[] {
+function resolvePartyCharacters(db: RoadTripDatabase, partyIds: string[]): Character55e[] {
   return partyIds
     .map((id) => db.getCharacter(id))
     .filter((ch): ch is Character55e => Boolean(ch));
 }
 
-export function createApp(db: RoadsideDatabase): Express {
+export function createApp(db: RoadTripDatabase): Express {
   const app = express();
   app.use(cors());
   app.use(express.json({ limit: '4mb' }));
@@ -281,7 +281,7 @@ export function createApp(db: RoadsideDatabase): Express {
       id: crypto.randomUUID(),
       campaignId: campaign.id,
       role: 'dm',
-      speakerName: 'Roadside DM',
+      speakerName: 'Road Trip DM',
       content: partyIntro
         ? `Welcome ${partyIntro}, to ${campaign.title}. ${openingText}`
         : openingText,
@@ -308,7 +308,7 @@ export function createApp(db: RoadsideDatabase): Express {
       id: crypto.randomUUID(),
       campaignId: campaign.id,
       role: 'dm',
-      speakerName: 'Roadside DM',
+      speakerName: 'Road Trip DM',
       content: recapText,
       createdAt: new Date().toISOString(),
     };

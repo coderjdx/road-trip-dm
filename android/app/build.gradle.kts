@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.roadsidedm.app"
+    namespace = "com.roadtripdm.app"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.roadsidedm.app"
+        applicationId = "com.roadtripdm.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

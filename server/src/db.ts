@@ -7,7 +7,7 @@ import {
   type Campaign,
   type Character55e,
   type TranscriptMessage,
-} from '@roadside-dm/shared';
+} from '@road-trip-dm/shared';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   provider: 'demo',
@@ -19,12 +19,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ttsRate: 1.0,
 };
 
-export class RoadsideDatabase {
+export class RoadTripDatabase {
   public readonly db: DatabaseSync;
 
   constructor(dbPath?: string) {
     const resolvedPath =
-      dbPath ?? process.env.DB_PATH ?? path.join(process.cwd(), 'data', 'roadside-dm.sqlite');
+      dbPath ?? process.env.DB_PATH ?? path.join(process.cwd(), 'data', 'road-trip-dm.sqlite');
 
     if (resolvedPath !== ':memory:') {
       fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
