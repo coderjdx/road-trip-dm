@@ -1,11 +1,22 @@
-import React, { useState } from 'react';
-import { Download, Plus, Shield, Sparkles, Swords, Trash2, UserCheck } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  Download,
+  Plus,
+  Shield,
+  Sparkles,
+  Swords,
+  Trash2,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import type { Character55e, WeaponMastery } from '@road-trip-dm/shared';
 import { api } from '../api';
 
 interface CharactersViewProps {
   characters: Character55e[];
   onReload: () => Promise<void>;
+  onBack: () => void;
 }
 
 const MASTERY_OPTIONS: WeaponMastery[] = [
@@ -19,7 +30,14 @@ const MASTERY_OPTIONS: WeaponMastery[] = [
   'Vex',
 ];
 
-export const CharactersView: React.FC<CharactersViewProps> = ({ characters, onReload }) => {
+export const CharactersView: React.FC<CharactersViewProps> = ({
+  characters,
+  onReload,
+  onBack,
+}) => {
+  const [subTab, setSubTab] = useState<'roster' | 'create' | 'import'>('roster');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'premade' | 'custom' | 'dndbeyond'>('all');
+
   const [ddbUrl, setDdbUrl] = useState('');
   const [ddbPlayerName, setDdbPlayerName] = useState('');
   const [ddbRawJson, setDdbRawJson] = useState('');
@@ -30,7 +48,6 @@ export const CharactersView: React.FC<CharactersViewProps> = ({ characters, onRe
   const [importing, setImporting] = useState(false);
 
   // Custom character builder state
-  const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [playerName, setPlayerName] = useState('Driver');
   const [species, setSpecies] = useState('Human');
@@ -49,6 +66,11 @@ export const CharactersView: React.FC<CharactersViewProps> = ({ characters, onRe
   const [weaponMastery, setWeaponMastery] = useState<WeaponMastery>('Sap');
   const [bonusActionFeature, setBonusActionFeature] = useState('Second Wind');
   const [creating, setCreating] = useState(false);
+
+  const filteredCharacters = useMemo(() => {
+    if (sourceFilter === 'all') return characters;
+    return characters.filter((c) => c.source === sourceFilter);
+  }, [characters, sourceFilter]);
 
   const handleImportDdb = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,9 +153,9 @@ export const CharactersView: React.FC<CharactersViewProps> = ({ characters, onRe
           { name: 'Potion of Healing', quantity: 1, isConsumable: true, bonusActionUsable: true },
         ],
       });
-      setShowCreate(false);
       setName('');
       await onReload();
+      setSubTab('roster');
     } finally {
       setCreating(false);
     }
@@ -145,125 +167,230 @@ export const CharactersView: React.FC<CharactersViewProps> = ({ characters, onRe
   };
 
   return (
-    <div className="space-y-6">
-      {/* D&D Beyond Importer Card */}
-      <div className="rounded-3xl border border-slate-800 bg-slatecard p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-xl font-bold text-white">
-              <Download className="h-5 w-5 text-lantern" />
-              Import Public Sheet from D&amp;DBeyond.com
-            </h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Set your D&amp;D Beyond character’s Privacy to <strong className="text-slate-200">Public</strong>, then paste its URL or numeric ID. We auto-map stats, HP, AC, spells, Bonus Actions, Reactions, and 5.5e Weapon Masteries.
-            </p>
-          </div>
+    <div className="mx-auto max-w-5xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
           <button
             type="button"
-            onClick={() => setShowRawJson((v) => !v)}
-            className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-lantern"
+            onClick={onBack}
+            className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-amber-300"
           >
-            {showRawJson ? 'Use URL / ID' : 'Paste Raw JSON Instead'}
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Welcome
           </button>
-        </div>
-
-        <form onSubmit={handleImportDdb} className="mt-4 space-y-3">
-          {!showRawJson ? (
-            <div className="grid gap-3 sm:grid-cols-12">
-              <input
-                type="text"
-                required
-                value={ddbUrl}
-                onChange={(e) => setDdbUrl(e.target.value)}
-                placeholder="https://www.dndbeyond.com/characters/123456789 or numeric ID"
-                className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 sm:col-span-7"
-              />
-              <input
-                type="text"
-                value={ddbPlayerName}
-                onChange={(e) => setDdbPlayerName(e.target.value)}
-                placeholder="Car Player (e.g. Driver)"
-                className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 sm:col-span-3"
-              />
-              <button
-                type="submit"
-                disabled={importing}
-                className="rounded-xl bg-lantern px-4 py-3 text-sm font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50 sm:col-span-2"
-              >
-                {importing ? 'Importing...' : 'Import'}
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <textarea
-                rows={4}
-                required
-                value={ddbRawJson}
-                onChange={(e) => setDdbRawJson(e.target.value)}
-                placeholder='Paste JSON from character-service.dndbeyond.com/character/v5/character/{id}'
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-200"
-              />
-              <div className="flex gap-3">
-                <input
-                  type="text"
-                  value={ddbPlayerName}
-                  onChange={(e) => setDdbPlayerName(e.target.value)}
-                  placeholder="Player Name (optional)"
-                  className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm text-white"
-                />
-                <button
-                  type="submit"
-                  disabled={importing}
-                  className="rounded-xl bg-lantern px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-400"
-                >
-                  {importing ? 'Importing...' : 'Parse & Save JSON'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {importStatus && (
-            <div
-              className={`rounded-xl border px-4 py-3 text-sm ${
-                importStatus.type === 'ok'
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                  : 'border-red-500/40 bg-red-500/10 text-red-200'
-              }`}
-            >
-              {importStatus.text}
-            </div>
-          )}
-        </form>
-      </div>
-
-      {/* Create Custom Character Toggle */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-bold text-white">Character Sheets ({characters.length})</h2>
-          <p className="text-sm text-slate-400">
-            Includes 5 ready-to-drive D&amp;D 5.5e pre-made heroes plus your custom &amp; imported sheets.
+          <h1 className="font-display text-2xl font-bold text-white sm:text-3xl">
+            Manage Characters
+          </h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Create or import 5.5e heroes in advance, then add them to any adventure later.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate((v) => !v)}
-          className="flex items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400"
-        >
-          <Plus className="h-4 w-4" />
-          New 5.5e Character
-        </button>
+
+        {/* Sub-navigation */}
+        <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-800 bg-slate-950/80 p-1.5">
+          <button
+            type="button"
+            onClick={() => setSubTab('roster')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              subTab === 'roster' ? 'bg-lantern text-slate-950' : 'text-slate-300 hover:bg-slate-900'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            Roster ({characters.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('create')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              subTab === 'create'
+                ? 'bg-emerald-500 text-slate-950'
+                : 'text-slate-300 hover:bg-slate-900'
+            }`}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Create 5.5e Hero
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('import')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              subTab === 'import'
+                ? 'bg-sky-400 text-slate-950'
+                : 'text-slate-300 hover:bg-slate-900'
+            }`}
+          >
+            <Download className="h-3.5 w-3.5" />
+            Import D&amp;D Beyond
+          </button>
+        </div>
       </div>
 
-      {showCreate && (
+      {/* SUBTAB 1: ROSTER */}
+      {subTab === 'roster' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ['all', 'All Heroes'],
+                ['premade', 'Pre-Made 5.5e'],
+                ['custom', 'Custom'],
+                ['dndbeyond', 'D&D Beyond'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setSourceFilter(val)}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-bold ${
+                  sourceFilter === val
+                    ? 'border-amber-400 bg-amber-500/15 text-amber-200'
+                    : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {filteredCharacters.map((ch) => (
+              <div
+                key={ch.id}
+                className="glass-card flex flex-col justify-between rounded-3xl p-5"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-[11px] font-bold uppercase text-amber-300">
+                          {ch.source === 'premade'
+                            ? 'Pre-Made 5.5e'
+                            : ch.source === 'dndbeyond'
+                              ? 'D&D Beyond'
+                              : 'Custom'}
+                        </span>
+                        <span className="flex items-center gap-1 text-xs text-slate-400">
+                          <UserCheck className="h-3.5 w-3.5" />
+                          {ch.playerName}
+                        </span>
+                      </div>
+                      <h3 className="mt-1.5 font-display text-lg font-bold text-white">
+                        {ch.name}
+                      </h3>
+                      <p className="text-sm text-slate-400">
+                        Level {ch.level} {ch.species}{' '}
+                        {ch.classes
+                          .map((c) => `${c.name}${c.subclass ? ` (${c.subclass})` : ''}`)
+                          .join(' / ')}
+                      </p>
+                    </div>
+
+                    {ch.source !== 'premade' && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(ch.id)}
+                        className="rounded-lg p-2 text-slate-500 hover:bg-red-500/10 hover:text-red-400"
+                        title="Delete character"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
+                    <span className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-emerald-300">
+                      HP {ch.currentHp}/{ch.maxHp}
+                    </span>
+                    <span className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-sky-300">
+                      <Shield className="h-3.5 w-3.5" /> AC {ch.ac}
+                    </span>
+                    <span className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-300">
+                      Speed {ch.speedFt} ft
+                    </span>
+                    <span className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-amber-300">
+                      Init {ch.initiativeBonus >= 0 ? `+${ch.initiativeBonus}` : ch.initiativeBonus}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-6 gap-1.5 text-center text-xs">
+                    {(['str', 'dex', 'con', 'int', 'wis', 'cha'] as const).map((k) => {
+                      const mod = Math.floor((ch.abilities[k] - 10) / 2);
+                      return (
+                        <div
+                          key={k}
+                          className="rounded-xl border border-slate-800 bg-slate-950/70 py-1.5"
+                        >
+                          <div className="text-[10px] font-bold uppercase text-slate-500">{k}</div>
+                          <div className="font-bold text-slate-200">{ch.abilities[k]}</div>
+                          <div className="text-[10px] text-amber-400">
+                            {mod >= 0 ? `+${mod}` : mod}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {ch.weapons.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {ch.weapons.map((w) => (
+                        <span
+                          key={w.name}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs text-slate-300"
+                        >
+                          <Swords className="h-3 w-3 text-amber-400" />
+                          {w.name} (+{w.attackBonus}, {w.damageDice})
+                          {w.mastery && (
+                            <span className="rounded bg-amber-500/20 px-1 text-[10px] font-bold text-amber-300">
+                              {w.mastery}
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+                    {ch.features
+                      .filter((f) => f.actionType === 'bonus_action' || f.actionType === 'reaction')
+                      .map((f) => (
+                        <span
+                          key={f.name}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-semibold ${
+                            f.actionType === 'bonus_action'
+                              ? 'bg-amber-500/15 text-amber-300'
+                              : 'bg-violet-500/15 text-violet-300'
+                          }`}
+                        >
+                          <Sparkles className="h-2.5 w-2.5" />
+                          {f.actionType === 'bonus_action' ? 'BA' : 'RX'}: {f.name}
+                        </span>
+                      ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SUBTAB 2: CREATE CUSTOM 5.5E CHARACTER */}
+      {subTab === 'create' && (
         <form
           onSubmit={handleCreateCustom}
-          className="grid gap-4 rounded-3xl border border-emerald-500/30 bg-slatecard p-6 sm:grid-cols-3"
+          className="glass-card grid gap-4 rounded-3xl p-6 sm:grid-cols-3"
         >
+          <div className="sm:col-span-3">
+            <h2 className="font-display text-xl font-bold text-white">Forge New 5.5e Character</h2>
+            <p className="text-xs text-slate-400">
+              Saved straight to your roster so you can add this hero to any road trip adventure.
+            </p>
+          </div>
+
           <input
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Character Name"
+            placeholder="Character Name *"
             className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
           />
           <input
@@ -287,7 +414,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({ characters, onRe
           <input
             value={className}
             onChange={(e) => setClassName(e.target.value)}
-            placeholder="Class"
+            placeholder="Class (Fighter, Wizard, Rogue...)"
             className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
           />
           <div className="grid grid-cols-3 gap-2">
@@ -374,7 +501,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({ characters, onRe
           <div className="flex justify-end gap-2 sm:col-span-3">
             <button
               type="button"
-              onClick={() => setShowCreate(false)}
+              onClick={() => setSubTab('roster')}
               className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm text-slate-300"
             >
               Cancel
@@ -382,124 +509,114 @@ export const CharactersView: React.FC<CharactersViewProps> = ({ characters, onRe
             <button
               type="submit"
               disabled={creating}
-              className="rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950"
+              className="rounded-xl bg-emerald-500 px-6 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-400"
             >
-              {creating ? 'Saving...' : 'Save Character'}
+              {creating ? 'Saving...' : 'Save to Roster'}
             </button>
           </div>
         </form>
       )}
 
-      {/* Character Cards */}
-      <div className="grid gap-4 md:grid-cols-2">
-        {characters.map((ch) => (
-          <div
-            key={ch.id}
-            className="flex flex-col justify-between rounded-3xl border border-slate-800 bg-slatecard p-5"
-          >
+      {/* SUBTAB 3: IMPORT FROM D&D BEYOND */}
+      {subTab === 'import' && (
+        <div className="glass-card space-y-5 rounded-3xl p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-lg bg-slate-800 px-2 py-0.5 text-[11px] font-bold uppercase text-amber-300">
-                      {ch.source === 'premade'
-                        ? 'Pre-Made 5.5e'
-                        : ch.source === 'dndbeyond'
-                          ? 'D&D Beyond'
-                          : 'Custom'}
-                    </span>
-                    <span className="flex items-center gap-1 text-xs text-slate-400">
-                      <UserCheck className="h-3.5 w-3.5" />
-                      {ch.playerName}
-                    </span>
-                  </div>
-                  <h3 className="mt-1.5 text-lg font-bold text-white">{ch.name}</h3>
-                  <p className="text-sm text-slate-400">
-                    Level {ch.level} {ch.species}{' '}
-                    {ch.classes.map((c) => `${c.name}${c.subclass ? ` (${c.subclass})` : ''}`).join(' / ')}
-                  </p>
-                </div>
-
-                {ch.source !== 'premade' && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(ch.id)}
-                    className="rounded-lg p-2 text-slate-500 hover:bg-red-500/10 hover:text-red-400"
-                    title="Delete character"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
-                <span className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-emerald-300">
-                  HP {ch.currentHp}/{ch.maxHp}
-                </span>
-                <span className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-sky-300">
-                  <Shield className="h-3.5 w-3.5" /> AC {ch.ac}
-                </span>
-                <span className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-300">
-                  Speed {ch.speedFt} ft
-                </span>
-                <span className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-amber-300">
-                  Init {ch.initiativeBonus >= 0 ? `+${ch.initiativeBonus}` : ch.initiativeBonus}
-                </span>
-              </div>
-
-              <div className="mt-3 grid grid-cols-6 gap-1.5 text-center text-xs">
-                {(['str', 'dex', 'con', 'int', 'wis', 'cha'] as const).map((k) => {
-                  const mod = Math.floor((ch.abilities[k] - 10) / 2);
-                  return (
-                    <div key={k} className="rounded-xl border border-slate-800 bg-slate-950/70 py-1.5">
-                      <div className="text-[10px] font-bold uppercase text-slate-500">{k}</div>
-                      <div className="font-bold text-slate-200">{ch.abilities[k]}</div>
-                      <div className="text-[10px] text-amber-400">{mod >= 0 ? `+${mod}` : mod}</div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {ch.weapons.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {ch.weapons.map((w) => (
-                    <span
-                      key={w.name}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs text-slate-300"
-                    >
-                      <Swords className="h-3 w-3 text-amber-400" />
-                      {w.name} (+{w.attackBonus}, {w.damageDice})
-                      {w.mastery && (
-                        <span className="rounded bg-amber-500/20 px-1 text-[10px] font-bold text-amber-300">
-                          {w.mastery}
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
-                {ch.features
-                  .filter((f) => f.actionType === 'bonus_action' || f.actionType === 'reaction')
-                  .map((f) => (
-                    <span
-                      key={f.name}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-semibold ${
-                        f.actionType === 'bonus_action'
-                          ? 'bg-amber-500/15 text-amber-300'
-                          : 'bg-violet-500/15 text-violet-300'
-                      }`}
-                    >
-                      <Sparkles className="h-2.5 w-2.5" />
-                      {f.actionType === 'bonus_action' ? 'BA' : 'RX'}: {f.name}
-                    </span>
-                  ))}
-              </div>
+              <h2 className="flex items-center gap-2 font-display text-xl font-bold text-white">
+                <Download className="h-5 w-5 text-sky-400" />
+                Import Public Sheet from D&amp;DBeyond.com
+              </h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Automatically maps ability scores, HP, AC, spells, Bonus Actions, Reactions, and 5.5e Weapon Masteries.
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowRawJson((v) => !v)}
+              className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-lantern"
+            >
+              {showRawJson ? 'Use URL / ID' : 'Paste Raw JSON Instead'}
+            </button>
           </div>
-        ))}
-      </div>
+
+          <div className="rounded-2xl border border-sky-500/25 bg-sky-950/20 p-4 text-xs text-sky-100">
+            <div className="font-bold text-sky-300">Before importing:</div>
+            <ol className="mt-1 list-inside list-decimal space-y-0.5 text-slate-300">
+              <li>Open your character on dndbeyond.com → <strong>Character Settings</strong>.</li>
+              <li>Set <strong>Character Privacy</strong> to <strong>Public</strong>.</li>
+              <li>Paste the character link (or numeric ID) below.</li>
+            </ol>
+          </div>
+
+          <form onSubmit={handleImportDdb} className="space-y-3">
+            {!showRawJson ? (
+              <div className="grid gap-3 sm:grid-cols-12">
+                <input
+                  type="text"
+                  required
+                  value={ddbUrl}
+                  onChange={(e) => setDdbUrl(e.target.value)}
+                  placeholder="https://www.dndbeyond.com/characters/123456789 or numeric ID"
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 sm:col-span-7"
+                />
+                <input
+                  type="text"
+                  value={ddbPlayerName}
+                  onChange={(e) => setDdbPlayerName(e.target.value)}
+                  placeholder="Car Player (e.g. Driver)"
+                  className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 sm:col-span-3"
+                />
+                <button
+                  type="submit"
+                  disabled={importing}
+                  className="rounded-xl bg-lantern px-4 py-3 text-sm font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50 sm:col-span-2"
+                >
+                  {importing ? 'Importing...' : 'Import'}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <textarea
+                  rows={5}
+                  required
+                  value={ddbRawJson}
+                  onChange={(e) => setDdbRawJson(e.target.value)}
+                  placeholder='Paste JSON from character-service.dndbeyond.com/character/v5/character/{id}'
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-200"
+                />
+                <div className="flex gap-3">
+                  <input
+                    type="text"
+                    value={ddbPlayerName}
+                    onChange={(e) => setDdbPlayerName(e.target.value)}
+                    placeholder="Player Name (optional)"
+                    className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm text-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={importing}
+                    className="rounded-xl bg-lantern px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-400"
+                  >
+                    {importing ? 'Importing...' : 'Parse & Save JSON'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {importStatus && (
+              <div
+                className={`rounded-xl border px-4 py-3 text-sm ${
+                  importStatus.type === 'ok'
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                    : 'border-red-500/40 bg-red-500/10 text-red-200'
+                }`}
+              >
+                {importStatus.text}
+              </div>
+            )}
+          </form>
+        </div>
+      )}
     </div>
   );
 };

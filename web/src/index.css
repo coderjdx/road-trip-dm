@@ -3,18 +3,65 @@
 @tailwind utilities;
 
 @layer utilities {
+  .roadtrip-bg {
+    background-color: #080a0f;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(245, 158, 11, 0.14), transparent 70%),
+      radial-gradient(ellipse 60% 45% at 85% 90%, rgba(16, 185, 129, 0.08), transparent 65%),
+      radial-gradient(ellipse 55% 40% at 10% 80%, rgba(139, 92, 246, 0.08), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  .glass-card {
+    background: linear-gradient(180deg, rgba(20, 26, 40, 0.88) 0%, rgba(13, 17, 27, 0.94) 100%);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    box-shadow:
+      0 18px 40px -18px rgba(0, 0, 0, 0.75),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(12px);
+  }
+
+  .lantern-glow {
+    box-shadow: 0 10px 28px -6px rgba(245, 158, 11, 0.4);
+  }
+
   .orb-pulse {
-    animation: orbPulse 2.2s ease-in-out infinite;
+    animation: orbPulse 2.1s ease-in-out infinite;
+  }
+
+  .orb-speaking {
+    animation: orbSpeak 1.6s ease-in-out infinite;
   }
 }
 
 @keyframes orbPulse {
-  0%, 100% {
+  0%,
+  100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35);
+    box-shadow:
+      0 0 0 0 rgba(16, 185, 129, 0.35),
+      0 0 0 14px rgba(16, 185, 129, 0.08);
   }
   50% {
     transform: scale(1.03);
-    box-shadow: 0 0 42px 10px rgba(16, 185, 129, 0.25);
+    box-shadow:
+      0 0 42px 10px rgba(16, 185, 129, 0.25),
+      0 0 0 22px rgba(16, 185, 129, 0.02);
+  }
+}
+
+@keyframes orbSpeak {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow:
+      0 0 28px 4px rgba(245, 158, 11, 0.3),
+      0 0 0 12px rgba(245, 158, 11, 0.08);
+  }
+  50% {
+    transform: scale(1.025);
+    box-shadow:
+      0 0 48px 12px rgba(245, 158, 11, 0.42),
+      0 0 0 20px rgba(245, 158, 11, 0.03);
   }
 }

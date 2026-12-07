@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Car, Compass, Settings as SettingsIcon, Users } from 'lucide-react';
+import {
+  Car,
+  HelpCircle,
+  Home,
+  Settings as SettingsIcon,
+  Users,
+} from 'lucide-react';
 import type {
   Campaign,
   Character55e,
@@ -8,16 +14,26 @@ import type {
   TranscriptMessage,
 } from '@road-trip-dm/shared';
 import { api, type MaskedSettings } from './api';
-import { CampaignsView } from './components/CampaignsView';
+import { ContinueAdventureView } from './components/ContinueAdventureView';
 import { CharactersView } from './components/CharactersView';
 import { DriveModeView } from './components/DriveModeView';
+import { HelpView } from './components/HelpView';
+import { NewAdventureView } from './components/NewAdventureView';
 import { SettingsView } from './components/SettingsView';
+import { WelcomeView } from './components/WelcomeView';
 import { useHandsFreeVoice } from './hooks/useHandsFreeVoice';
 
-type Tab = 'drive' | 'campaigns' | 'characters' | 'settings';
+type Screen =
+  | 'welcome'
+  | 'continue'
+  | 'new-adventure'
+  | 'characters'
+  | 'drive'
+  | 'help'
+  | 'settings';
 
 export function App() {
-  const [tab, setTab] = useState<Tab>('campaigns');
+  const [screen, setScreen] = useState<Screen>('welcome');
   const [characters, setCharacters] = useState<Character55e[]>([]);
   const [adventures, setAdventures] = useState<StarterAdventure[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -163,7 +179,7 @@ export function App() {
       setActiveParty(details.party);
       setPendingReaction(details.campaign.combat.pendingReaction ?? null);
       setUnusedEconomyHint(null);
-      setTab('drive');
+      setScreen('drive');
 
       if (isResume) {
         const res = await api.resumeCampaign(campaignId);
@@ -190,48 +206,118 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-obsidian text-slate-100">
-      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-obsidian/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-lantern text-slate-950 font-black">
+    <div className="min-h-screen text-slate-100">
+      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-obsidian/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+          <button
+            type="button"
+            onClick={() => setScreen('welcome')}
+            className="flex items-center gap-3 text-left transition hover:opacity-90"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 font-display text-sm font-black text-slate-950 shadow-lg shadow-amber-500/20">
               DM
             </div>
             <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-white">Road Trip DM</h1>
-              <p className="text-xs text-slate-400">Hands-Free D&amp;D 5.5e Voice Companion</p>
+              <h1 className="font-display text-lg font-extrabold tracking-wide text-white">
+                Road Trip <span className="text-lantern">DM</span>
+              </h1>
+              <p className="text-[11px] text-slate-400">Hands-Free D&amp;D 5.5e Companion</p>
             </div>
-          </div>
+          </button>
 
-          <nav className="flex gap-1.5">
+          <nav className="flex items-center gap-1.5">
+            {activeCampaign && screen !== 'drive' && (
+              <button
+                type="button"
+                onClick={() => setScreen('drive')}
+                className="mr-1 flex items-center gap-1.5 rounded-xl border border-emerald-500/50 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
+              >
+                <Car className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Active Drive</span>
+              </button>
+            )}
+
             {(
               [
-                ['drive', 'Drive Mode', Car],
-                ['campaigns', 'Adventures', Compass],
+                ['welcome', 'Home', Home],
                 ['characters', 'Characters', Users],
+                ['help', 'Help', HelpCircle],
                 ['settings', 'Settings', SettingsIcon],
               ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-bold transition ${
-                  tab === id
-                    ? 'bg-lantern text-slate-950'
-                    : 'text-slate-300 hover:bg-slate-900 hover:text-white'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
+            ).map(([id, label, Icon]) => {
+              const isSelected =
+                screen === id ||
+                (id === 'welcome' && (screen === 'continue' || screen === 'new-adventure'));
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setScreen(id)}
+                  className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold transition ${
+                    isSelected
+                      ? 'bg-lantern text-slate-950'
+                      : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="hidden sm:inline">{label}</span>
+                </button>
+              );
+            })}
           </nav>
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6">
-        {tab === 'drive' && (
+        {screen === 'welcome' && (
+          <WelcomeView
+            campaigns={campaigns}
+            characters={characters}
+            activeCampaign={activeCampaign}
+            settings={settings}
+            onContinueList={() => setScreen('continue')}
+            onResumeDirect={(id) => handleStartOrResumeCampaign(id, true)}
+            onReturnToActiveDrive={() => setScreen('drive')}
+            onNewAdventure={() => setScreen('new-adventure')}
+            onManageCharacters={() => setScreen('characters')}
+            onOpenHelp={() => setScreen('help')}
+            onOpenSettings={() => setScreen('settings')}
+          />
+        )}
+
+        {screen === 'continue' && (
+          <ContinueAdventureView
+            campaigns={campaigns}
+            characters={characters}
+            onResume={(id) => handleStartOrResumeCampaign(id, true)}
+            onCreateNew={() => setScreen('new-adventure')}
+            onBack={() => setScreen('welcome')}
+            onReload={loadAll}
+          />
+        )}
+
+        {screen === 'new-adventure' && (
+          <NewAdventureView
+            adventures={adventures}
+            characters={characters}
+            settings={settings}
+            onLaunched={(id) => handleStartOrResumeCampaign(id, false)}
+            onGoToCharacters={() => setScreen('characters')}
+            onToggleVoiceMode={handleToggleVoiceMode}
+            onBack={() => setScreen('welcome')}
+            onReload={loadAll}
+          />
+        )}
+
+        {screen === 'characters' && (
+          <CharactersView
+            characters={characters}
+            onReload={loadAll}
+            onBack={() => setScreen('welcome')}
+          />
+        )}
+
+        {screen === 'drive' && (
           <DriveModeView
             campaign={activeCampaign}
             party={activeParty}
@@ -258,23 +344,13 @@ export function App() {
             onResolveReaction={handleResolveReaction}
             onRecap={handleRecap}
             onRepeat={handleRepeat}
-            onGoToCampaigns={() => setTab('campaigns')}
+            onGoToCampaigns={() => setScreen('new-adventure')}
           />
         )}
 
-        {tab === 'campaigns' && (
-          <CampaignsView
-            campaigns={campaigns}
-            adventures={adventures}
-            characters={characters}
-            onStartCampaign={handleStartOrResumeCampaign}
-            onReload={loadAll}
-          />
-        )}
+        {screen === 'help' && <HelpView onBack={() => setScreen('welcome')} />}
 
-        {tab === 'characters' && <CharactersView characters={characters} onReload={loadAll} />}
-
-        {tab === 'settings' && settings && (
+        {screen === 'settings' && settings && (
           <SettingsView
             settings={settings}
             voices={voice.voices}

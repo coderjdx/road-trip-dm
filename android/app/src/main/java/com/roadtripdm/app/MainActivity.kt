@@ -20,23 +20,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +54,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,6 +82,16 @@ import com.roadtripdm.app.ui.theme.RoadTripTheme
 import com.roadtripdm.app.ui.theme.SlateCard
 import com.roadtripdm.app.voice.HandsFreeVoiceController
 
+private enum class AppScreen {
+    WELCOME,
+    CONTINUE,
+    NEW_ADVENTURE,
+    CHARACTERS,
+    DRIVE,
+    HELP,
+    SETTINGS
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,10 +104,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RoadTripPhoneApp(controller: HandsFreeVoiceController) {
     val state by controller.uiState.collectAsState()
-    var currentTab by remember { mutableStateOf(0) }
+    var screen by remember { mutableStateOf(AppScreen.WELCOME) }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -97,38 +120,108 @@ private fun RoadTripPhoneApp(controller: HandsFreeVoiceController) {
 
     Scaffold(
         containerColor = Obsidian,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = SlateCard,
+                    titleContentColor = Color.White
+                ),
+                navigationIcon = {
+                    if (screen != AppScreen.WELCOME) {
+                        IconButton(onClick = { screen = AppScreen.WELCOME }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Home", tint = LanternGold)
+                        }
+                    }
+                },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { screen = AppScreen.WELCOME }
+                    ) {
+                        Text("Road Trip ", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                        Text("DM", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = LanternGold)
+                    }
+                },
+                actions = {
+                    if (state.activeCampaign != null && screen != AppScreen.DRIVE) {
+                        TextButton(onClick = { screen = AppScreen.DRIVE }) {
+                            Text("Drive", color = EmeraldMic, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    IconButton(onClick = { screen = AppScreen.HELP }) {
+                        Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help", tint = Color(0xFFCBD5E1))
+                    }
+                    IconButton(onClick = { screen = AppScreen.SETTINGS }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color(0xFFCBD5E1))
+                    }
+                }
+            )
+        },
         bottomBar = {
             NavigationBar(containerColor = SlateCard) {
                 NavigationBarItem(
-                    selected = currentTab == 0,
-                    onClick = { currentTab = 0 },
+                    selected = screen == AppScreen.WELCOME || screen == AppScreen.CONTINUE || screen == AppScreen.NEW_ADVENTURE,
+                    onClick = { screen = AppScreen.WELCOME },
+                    icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
+                    label = { Text("Home") }
+                )
+                NavigationBarItem(
+                    selected = screen == AppScreen.DRIVE,
+                    onClick = { screen = AppScreen.DRIVE },
                     icon = { Icon(Icons.Default.DirectionsCar, contentDescription = "Drive") },
                     label = { Text("Drive") }
                 )
                 NavigationBarItem(
-                    selected = currentTab == 1,
-                    onClick = { currentTab = 1 },
-                    icon = { Icon(Icons.Default.Explore, contentDescription = "Adventures") },
-                    label = { Text("Adventures") }
+                    selected = screen == AppScreen.CHARACTERS,
+                    onClick = { screen = AppScreen.CHARACTERS },
+                    icon = { Icon(Icons.Default.Group, contentDescription = "Heroes") },
+                    label = { Text("Heroes") }
                 )
                 NavigationBarItem(
-                    selected = currentTab == 2,
-                    onClick = { currentTab = 2 },
-                    icon = { Icon(Icons.Default.Group, contentDescription = "Party") },
-                    label = { Text("Party") }
-                )
-                NavigationBarItem(
-                    selected = currentTab == 3,
-                    onClick = { currentTab = 3 },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                    label = { Text("Settings") }
+                    selected = screen == AppScreen.HELP,
+                    onClick = { screen = AppScreen.HELP },
+                    icon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help") },
+                    label = { Text("Help") }
                 )
             }
         }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when (currentTab) {
-                0 -> DriveTab(
+            when (screen) {
+                AppScreen.WELCOME -> WelcomeScreen(
+                    state = state,
+                    onContinue = { screen = AppScreen.CONTINUE },
+                    onResumeLatest = { id -> controller.resumeCampaign(id) { screen = AppScreen.DRIVE } },
+                    onReturnActive = { screen = AppScreen.DRIVE },
+                    onNewAdventure = { screen = AppScreen.NEW_ADVENTURE },
+                    onManageCharacters = { screen = AppScreen.CHARACTERS },
+                    onOpenHelp = { screen = AppScreen.HELP },
+                    onOpenSettings = { screen = AppScreen.SETTINGS },
+                    onRefresh = { controller.refreshAll() }
+                )
+                AppScreen.CONTINUE -> ContinueScreen(
+                    state = state,
+                    onResume = { id -> controller.resumeCampaign(id) { screen = AppScreen.DRIVE } },
+                    onNewAdventure = { screen = AppScreen.NEW_ADVENTURE }
+                )
+                AppScreen.NEW_ADVENTURE -> NewAdventureScreen(
+                    state = state,
+                    onManageCharacters = { screen = AppScreen.CHARACTERS },
+                    onLaunchAdventure = { advId, partyIds ->
+                        controller.launchAdventure(advId, partyIds) { screen = AppScreen.DRIVE }
+                    },
+                    onCreateCustom = { title, premise, partyIds ->
+                        controller.createCustomCampaign(title, premise, partyIds) { screen = AppScreen.DRIVE }
+                    }
+                )
+                AppScreen.CHARACTERS -> PartyTab(
+                    state = state,
+                    onImportDdb = { url, player, cb -> controller.importDndBeyond(url, player, cb) },
+                    onCreateChar = { name, player, cls, lvl, hp, ac, cb ->
+                        controller.createCharacter(name, player, cls, lvl, hp, ac, cb)
+                    }
+                )
+                AppScreen.DRIVE -> DriveTab(
                     state = state,
                     onStartOrStopVoice = {
                         if (state.voiceState == VoiceState.IDLE || state.voiceState == VoiceState.ERROR) {
@@ -147,28 +240,10 @@ private fun RoadTripPhoneApp(controller: HandsFreeVoiceController) {
                     onRepeat = { controller.repeatLastDm() },
                     onResolveReaction = { useRx, choice -> controller.resolveReaction(useRx, choice) },
                     onSendText = { txt, roll -> controller.sendPlayerUtterance(txt, null, roll) },
-                    onChooseAdventure = { currentTab = 1 }
+                    onChooseAdventure = { screen = AppScreen.NEW_ADVENTURE }
                 )
-                1 -> CampaignsTab(
-                    state = state,
-                    onLaunchAdventure = { advId, partyIds ->
-                        controller.launchAdventure(advId, partyIds) { currentTab = 0 }
-                    },
-                    onCreateCustom = { title, premise, partyIds ->
-                        controller.createCustomCampaign(title, premise, partyIds) { currentTab = 0 }
-                    },
-                    onResumeCampaign = { campId ->
-                        controller.resumeCampaign(campId) { currentTab = 0 }
-                    }
-                )
-                2 -> PartyTab(
-                    state = state,
-                    onImportDdb = { url, player, cb -> controller.importDndBeyond(url, player, cb) },
-                    onCreateChar = { name, player, cls, lvl, hp, ac, cb ->
-                        controller.createCharacter(name, player, cls, lvl, hp, ac, cb)
-                    }
-                )
-                3 -> SettingsTab(
+                AppScreen.HELP -> HelpScreen()
+                AppScreen.SETTINGS -> SettingsTab(
                     state = state,
                     onUpdateUrl = { controller.updateServerUrl(it) },
                     onTestConnection = { controller.refreshAll() },
@@ -177,6 +252,501 @@ private fun RoadTripPhoneApp(controller: HandsFreeVoiceController) {
                     }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun WelcomeScreen(
+    state: DriveUiState,
+    onContinue: () -> Unit,
+    onResumeLatest: (String) -> Unit,
+    onReturnActive: () -> Unit,
+    onNewAdventure: () -> Unit,
+    onManageCharacters: () -> Unit,
+    onOpenHelp: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    val latest = state.campaigns.firstOrNull()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Hero Card
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = SlateCard),
+                border = BorderStroke(1.dp, LanternGold.copy(alpha = 0.35f)),
+                shape = RoundedCornerShape(22.dp)
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        "D&D 5.5e • HANDS-FREE VOICE DM",
+                        color = LanternGold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text("Welcome to Road Trip DM", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Pick up a saved drive, launch a new adventure with your pre-made heroes, or manage your character roster.",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (state.connected) "Server Connected • ${state.settings.provider.uppercase()} DM"
+                            else "Connecting to server...",
+                            color = if (state.connected) EmeraldMic else Color(0xFFFBBF24),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (!state.connected) {
+                            TextButton(onClick = onRefresh) { Text("Retry") }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Active Drive Resume Banner
+        if (state.activeCampaign != null) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF062E24)),
+                    border = BorderStroke(1.dp, EmeraldMic),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { onReturnActive() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("ACTIVE DRIVE LOADED", color = EmeraldMic, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(state.activeCampaign.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                        Button(
+                            onClick = onReturnActive,
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldMic, contentColor = Obsidian)
+                        ) {
+                            Text("Resume", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Primary Option 1: Continue Saved Adventure
+        item {
+            WelcomeActionCard(
+                icon = Icons.Default.History,
+                accent = LanternGold,
+                badge = "${state.campaigns.size} Saved",
+                title = "Continue Saved Adventure",
+                subtitle = if (latest != null) "Latest: ${latest.title} (${latest.location})" else "Resume any ongoing drive with a spoken recap.",
+                buttonLabel = if (latest != null) "Resume Latest Drive" else "Browse Saved Drives",
+                onPrimaryClick = { if (latest != null) onResumeLatest(latest.id) else onContinue() },
+                secondaryLabel = if (latest != null) "All Saved Drives" else null,
+                onSecondaryClick = if (latest != null) onContinue else null
+            )
+        }
+
+        // Primary Option 2: Create New Adventure
+        item {
+            WelcomeActionCard(
+                icon = Icons.Default.Explore,
+                accent = EmeraldMic,
+                badge = "Guided Setup",
+                title = "Create New Adventure",
+                subtitle = "Pick a starter road-trip one-shot or custom premise, then add characters you created beforehand.",
+                buttonLabel = "Set Up New Adventure",
+                onPrimaryClick = onNewAdventure
+            )
+        }
+
+        // Primary Option 3: Manage Characters
+        item {
+            WelcomeActionCard(
+                icon = Icons.Default.Group,
+                accent = Color(0xFF38BDF8),
+                badge = "${state.characters.size} Heroes",
+                title = "Manage Characters",
+                subtitle = "Build custom 5.5e heroes, browse the 5 pre-made characters, or import public sheets from D&D Beyond.",
+                buttonLabel = "Open Character Roster",
+                onPrimaryClick = onManageCharacters
+            )
+        }
+
+        // Secondary Help & Settings
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onOpenHelp,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Help & Basics")
+                }
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("AI & Voice")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelcomeActionCard(
+    icon: ImageVector,
+    accent: Color,
+    badge: String,
+    title: String,
+    subtitle: String,
+    buttonLabel: String,
+    onPrimaryClick: () -> Unit,
+    secondaryLabel: String? = null,
+    onSecondaryClick: (() -> Unit)? = null
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SlateCard),
+        border = BorderStroke(1.dp, Color(0xFF1E293B)),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
+                Text(badge, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, color = Color(0xFF94A3B8), fontSize = 13.sp)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = onPrimaryClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Obsidian),
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(buttonLabel, fontWeight = FontWeight.Bold)
+                }
+                if (secondaryLabel != null && onSecondaryClick != null) {
+                    OutlinedButton(
+                        onClick = onSecondaryClick,
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(secondaryLabel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueScreen(
+    state: DriveUiState,
+    onResume: (String) -> Unit,
+    onNewAdventure: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Continue Saved Adventure", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Resuming speaks a “Previously on…” recap automatically.", color = Color(0xFF94A3B8), fontSize = 13.sp)
+        }
+
+        if (state.campaigns.isEmpty()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = SlateCard)) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text("No Saved Drives Yet", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Start a new adventure and your progress will appear here automatically.", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = onNewAdventure) { Text("Create New Adventure") }
+                    }
+                }
+            }
+        } else {
+            items(state.campaigns) { camp ->
+                Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(18.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            if (camp.combat.active) "IN COMBAT • ROUND ${camp.combat.round}" else camp.location.uppercase(),
+                            color = LanternGold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(camp.title, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp)
+                        if (camp.summaryRecap.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(camp.summaryRecap, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 3)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { onResume(camp.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Resume Drive (with Recap)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewAdventureScreen(
+    state: DriveUiState,
+    onManageCharacters: () -> Unit,
+    onLaunchAdventure: (String, List<String>) -> Unit,
+    onCreateCustom: (String, String, List<String>) -> Unit
+) {
+    var setupStep by remember { mutableStateOf(1) }
+    var useCustom by remember { mutableStateOf(false) }
+    var selectedAdvId by remember(state.adventures) {
+        mutableStateOf(state.adventures.firstOrNull()?.id.orEmpty())
+    }
+    var customTitle by remember { mutableStateOf("") }
+    var customPremise by remember { mutableStateOf("") }
+    val selectedIds = remember { mutableStateListOf<String>() }
+    if (selectedIds.isEmpty() && state.characters.isNotEmpty()) {
+        selectedIds.addAll(state.characters.take(2).map { it.id })
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                if (setupStep == 1) "Step 1 of 2: Choose Adventure" else "Step 2 of 2: Add Pre-Created Heroes",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+
+        if (setupStep == 1) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { useCustom = false },
+                        border = BorderStroke(1.dp, if (!useCustom) LanternGold else Color.Gray),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Starter One-Shots", color = if (!useCustom) LanternGold else Color.White) }
+                    OutlinedButton(
+                        onClick = { useCustom = true },
+                        border = BorderStroke(1.dp, if (useCustom) LanternGold else Color.Gray),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Custom Story", color = if (useCustom) LanternGold else Color.White) }
+                }
+            }
+
+            if (!useCustom) {
+                items(state.adventures) { adv ->
+                    val picked = selectedAdvId == adv.id
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = if (picked) Color(0xFF292111) else SlateCard),
+                        border = BorderStroke(1.dp, if (picked) LanternGold else Color(0xFF1E293B)),
+                        modifier = Modifier.fillMaxWidth().clickable { selectedAdvId = adv.id }
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("${adv.recommendedLevels} • ~${adv.estimatedDriveMinutes} min", color = LanternGold, fontSize = 12.sp)
+                            Text(adv.title, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 17.sp)
+                            Text(adv.subtitle, color = Color(0xFF94A3B8), fontSize = 13.sp)
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = SlateCard)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = customTitle,
+                                onValueChange = { customTitle = it },
+                                label = { Text("Adventure Title") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = customPremise,
+                                onValueChange = { customPremise = it },
+                                label = { Text("Premise / Opening Hook") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Button(
+                    onClick = { setupStep = 2 },
+                    enabled = if (useCustom) customTitle.isNotBlank() else selectedAdvId.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Next: Select Party (${selectedIds.size})", fontWeight = FontWeight.Bold)
+                }
+            }
+        } else {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Tap heroes to add (${selectedIds.size} selected):", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                    TextButton(onClick = onManageCharacters) {
+                        Text("Manage Heroes →", color = Color(0xFF38BDF8))
+                    }
+                }
+            }
+
+            items(state.characters) { ch ->
+                val checked = selectedIds.contains(ch.id)
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (checked) Color(0xFF062E24) else SlateCard
+                    ),
+                    border = BorderStroke(1.dp, if (checked) EmeraldMic else Color(0xFF1E293B)),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        if (checked) selectedIds.remove(ch.id) else selectedIds.add(ch.id)
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${ch.name} (${ch.classLabel})", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("HP ${ch.maxHp} • AC ${ch.ac} • Player: ${ch.playerName}", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                        }
+                        if (checked) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = EmeraldMic)
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { setupStep = 1 }, modifier = Modifier.weight(1f)) {
+                        Text("← Back")
+                    }
+                    Button(
+                        enabled = selectedIds.isNotEmpty() && !state.busy,
+                        onClick = {
+                            val party = selectedIds.toList()
+                            if (useCustom) {
+                                onCreateCustom(customTitle.trim(), customPremise.trim(), party)
+                            } else {
+                                onLaunchAdventure(selectedAdvId, party)
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldMic, contentColor = Obsidian),
+                        modifier = Modifier.weight(2f)
+                    ) {
+                        Text("Start Hands-Free Drive", fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HelpScreen() {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Help & How to Play", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Road Trip DM basics for hands-free D&D 5.5e.", color = Color(0xFF94A3B8), fontSize = 13.sp)
+        }
+
+        item {
+            HelpCard(
+                title = "1. Getting Started",
+                body = "• Manage Heroes first: build custom 5.5e characters, pick from 5 pre-mades, or import public sheets from D&DBeyond.com.\n" +
+                    "• Create or Continue an Adventure from the Home screen.\n" +
+                    "• Once Drive Mode starts, tap the Voice Orb once to begin the hands-free voice loop."
+            )
+        }
+        item {
+            HelpCard(
+                title = "2. Voice Commands While Driving",
+                body = "• \"Pause DM\" / \"Hold on\" — pause for car conversation.\n" +
+                    "• \"Hey DM\" / \"Resume DM\" — wake the DM back up.\n" +
+                    "• \"End turn\" / \"That's my turn\" — skip remaining Bonus Action or Movement.\n" +
+                    "• \"Recap\" — hear a \"Previously on...\" summary.\n" +
+                    "• \"Repeat\" — hear the DM's last line again."
+            )
+        }
+        item {
+            HelpCard(
+                title = "3. D&D 5.5e Rules & Dice",
+                body = "• The app rolls all dice automatically by default (you can enable Manual Roll Override in Settings).\n" +
+                    "• After your Action, the DM follows up if you still have unused Bonus Actions or Movement.\n" +
+                    "• When a Reaction triggers (like Shield or Opportunity Attack), the DM pauses and asks if you want to use it."
+            )
+        }
+        item {
+            HelpCard(
+                title = "4. Android Auto One-Time Setup",
+                body = "• On your phone, open Settings → Android Auto.\n" +
+                    "• Tap Version 10 times to enable Developer Mode.\n" +
+                    "• Open ⋮ → Developer settings → check Unknown sources."
+            )
+        }
+    }
+}
+
+@Composable
+private fun HelpCard(title: String, body: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(18.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, fontWeight = FontWeight.Bold, color = LanternGold, fontSize = 16.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(body, color = Color(0xFFE2E8F0), fontSize = 13.sp, lineHeight = 19.sp)
         }
     }
 }
@@ -203,16 +773,16 @@ private fun DriveTab(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Road Trip DM", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = LanternGold)
+            Text("No Active Drive", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = LanternGold)
             Spacer(Modifier.height(8.dp))
             Text(
-                if (state.connected) "Connected to server. Choose an adventure to start hands-free DM mode."
-                else "Not connected yet (${state.serverUrl}). Open Settings to point to your server or Render URL.",
+                if (state.connected) "Start a new adventure or resume a saved one from Home."
+                else "Connecting to ${state.serverUrl}...",
                 color = Color(0xFF94A3B8)
             )
             Spacer(Modifier.height(20.dp))
             Button(onClick = onChooseAdventure) {
-                Text("Browse Adventures", fontWeight = FontWeight.Bold)
+                Text("Set Up New Adventure", fontWeight = FontWeight.Bold)
             }
         }
         return
@@ -240,7 +810,6 @@ private fun DriveTab(
             }
         }
 
-        // Reaction Alert
         val rx = camp.combat.pendingReaction
         if (rx != null) {
             item {
@@ -269,7 +838,6 @@ private fun DriveTab(
             }
         }
 
-        // Voice Orb & Controls
         item {
             val orbColor = when (state.voiceState) {
                 VoiceState.LISTENING -> EmeraldMic
@@ -347,7 +915,6 @@ private fun DriveTab(
             }
         }
 
-        // Combat Economy & Initiative
         val activeComb = camp.combat.activeCombatant
         if (camp.combat.active && activeComb != null) {
             item {
@@ -371,7 +938,6 @@ private fun DriveTab(
             }
         }
 
-        // Manual / Keyboard fallback
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -427,124 +993,6 @@ private fun DriveTab(
 }
 
 @Composable
-private fun CampaignsTab(
-    state: DriveUiState,
-    onLaunchAdventure: (String, List<String>) -> Unit,
-    onCreateCustom: (String, String, List<String>) -> Unit,
-    onResumeCampaign: (String) -> Unit
-) {
-    val selectedIds = remember { mutableStateListOf<String>() }
-    if (selectedIds.isEmpty() && state.characters.isNotEmpty()) {
-        selectedIds.addAll(state.characters.take(2).map { it.id })
-    }
-    var showCustom by remember { mutableStateOf(false) }
-    var customTitle by remember { mutableStateOf("") }
-    var customPremise by remember { mutableStateOf("") }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Text("Party for New Adventures", fontWeight = FontWeight.Bold, color = LanternGold, fontSize = 16.sp)
-            Spacer(Modifier.height(6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                state.characters.forEach { ch ->
-                    val checked = selectedIds.contains(ch.id)
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (checked) Color(0xFF292111) else SlateCard
-                        ),
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            if (checked) selectedIds.remove(ch.id) else selectedIds.add(ch.id)
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("${ch.name} (${ch.classLabel})", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text(if (checked) "Selected" else "Tap to add", color = if (checked) LanternGold else Color.Gray, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        if (state.campaigns.isNotEmpty()) {
-            item {
-                Text("Saved Drives", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp)
-            }
-            items(state.campaigns) { camp ->
-                Card(colors = CardDefaults.cardColors(containerColor = SlateCard)) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(camp.title, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
-                        Text(camp.location, color = EmeraldMic, fontSize = 12.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = { onResumeCampaign(camp.id) }) {
-                            Text("Resume Drive (with Recap)")
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Starter 5.5e One-Shots", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp)
-                TextButton(onClick = { showCustom = true }) { Text("+ Custom") }
-            }
-        }
-
-        items(state.adventures) { adv ->
-            Card(colors = CardDefaults.cardColors(containerColor = SlateCard)) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("${adv.recommendedLevels} • ~${adv.estimatedDriveMinutes} min", color = LanternGold, fontSize = 12.sp)
-                    Text(adv.title, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 17.sp)
-                    Text(adv.subtitle, color = Color(0xFF94A3B8), fontSize = 13.sp)
-                    Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = {
-                            val party = selectedIds.toList().ifEmpty { state.characters.take(2).map { it.id } }
-                            onLaunchAdventure(adv.id, party)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldMic, contentColor = Obsidian)
-                    ) {
-                        Text("Start Drive", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-
-    if (showCustom) {
-        AlertDialog(
-            onDismissRequest = { showCustom = false },
-            title = { Text("New Custom Campaign") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = customTitle, onValueChange = { customTitle = it }, label = { Text("Title") })
-                    OutlinedTextField(value = customPremise, onValueChange = { customPremise = it }, label = { Text("Premise") })
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val party = selectedIds.toList().ifEmpty { state.characters.take(2).map { it.id } }
-                    onCreateCustom(customTitle.ifBlank { "Custom Road Quest" }, customPremise, party)
-                    showCustom = false
-                }) { Text("Launch") }
-            },
-            dismissButton = { TextButton(onClick = { showCustom = false }) { Text("Cancel") } }
-        )
-    }
-}
-
-@Composable
 private fun PartyTab(
     state: DriveUiState,
     onImportDdb: (String, String, (String) -> Unit) -> Unit,
@@ -570,12 +1018,15 @@ private fun PartyTab(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
+            Text("Manage Characters", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Create or import heroes here, then add them when starting an adventure.", color = Color(0xFF94A3B8), fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { showDdbDialog = true }, modifier = Modifier.weight(1f)) {
                     Text("Import D&D Beyond")
                 }
                 OutlinedButton(onClick = { showCreateDialog = true }, modifier = Modifier.weight(1f)) {
-                    Text("New Character")
+                    Text("New 5.5e Hero")
                 }
             }
             if (!statusBanner.isNullOrBlank()) {
@@ -585,7 +1036,7 @@ private fun PartyTab(
         }
 
         items(state.characters) { ch ->
-            Card(colors = CardDefaults.cardColors(containerColor = SlateCard)) {
+            Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text("${ch.name} (${ch.source.uppercase()})", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
                     Text("Lv ${ch.level} ${ch.species} ${ch.classLabel} • Player: ${ch.playerName}", color = Color(0xFF94A3B8), fontSize = 13.sp)
@@ -604,6 +1055,7 @@ private fun PartyTab(
             title = { Text("Import Public D&D Beyond Sheet") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Set Character Privacy to Public on dndbeyond.com first.", fontSize = 12.sp, color = Color(0xFF94A3B8))
                     OutlinedTextField(
                         value = ddbUrl,
                         onValueChange = { ddbUrl = it },
@@ -684,7 +1136,7 @@ private fun SettingsTab(
             Card(colors = CardDefaults.cardColors(containerColor = SlateCard)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Backend Server URL", fontWeight = FontWeight.Bold, color = LanternGold)
-                    Text("Use http://10.0.2.2:3001 on Emulator, your Mac LAN IP on Wi-Fi, or your Render HTTPS URL.", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                    Text("Pre-configured for https://road-trip-dm.onrender.com.", color = Color(0xFF94A3B8), fontSize = 12.sp)
                     OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { onUpdateUrl(serverUrl) }) { Text("Save & Connect") }

@@ -128,12 +128,12 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
       label: 'Tap to Start Hands-Free DM',
       sub: 'Voice loop is off',
       ring: 'border-slate-700',
-      bg: 'bg-slate-900',
+      bg: 'bg-slate-900/90',
     },
     speaking: {
       label: 'DM is Speaking...',
       sub: 'Tap to interrupt & speak',
-      ring: 'border-amber-400 shadow-[0_0_40px_rgba(245,158,11,0.35)]',
+      ring: 'border-amber-400 orb-speaking',
       bg: 'bg-amber-500/15',
     },
     listening: {
@@ -177,7 +177,7 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Status Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slatecard px-4 py-3">
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-lantern">
@@ -186,7 +186,7 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
             <span className="text-slate-600">•</span>
             <span className="text-xs text-slate-400">{campaign.location}</span>
           </div>
-          <h2 className="text-lg font-bold text-white">{campaign.title}</h2>
+          <h2 className="font-display text-lg font-bold text-white">{campaign.title}</h2>
         </div>
 
         <div className="flex items-center gap-2">
