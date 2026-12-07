@@ -3,6 +3,7 @@ import { api } from '../api';
 
 export type VoiceLoopStatus =
   | 'idle'
+  | 'loading_voice'
   | 'speaking'
   | 'listening'
   | 'wake_wait'
@@ -637,6 +638,7 @@ export function useHandsFreeVoice(options: UseHandsFreeVoiceOptions) {
       }
 
       setActiveTtsEngine('browser');
+      setStatus('speaking');
       window.speechSynthesis.cancel();
 
       const chunks =
@@ -690,15 +692,13 @@ export function useHandsFreeVoice(options: UseHandsFreeVoiceOptions) {
       const seq = speakSeqRef.current + 1;
       speakSeqRef.current = seq;
       speakingRef.current = true;
-      setStatus('speaking');
 
       if (optionsRef.current.aiTtsEnabled) {
-        setInterimText('Synthesizing Gemini voice...');
+        setStatus('loading_voice');
         api
           .synthesizeVoice(text, optionsRef.current.geminiVoice)
           .then(async (res) => {
             if (speakSeqRef.current !== seq || !speakingRef.current) return;
-            setInterimText('');
             if (res.status === 'disabled') {
               speakWithBrowser(text, seq);
               return;
@@ -741,6 +741,7 @@ export function useHandsFreeVoice(options: UseHandsFreeVoiceOptions) {
             };
 
             try {
+              setStatus('speaking');
               await audio.play();
             } catch {
               speakWithBrowser(text, seq);
@@ -748,7 +749,6 @@ export function useHandsFreeVoice(options: UseHandsFreeVoiceOptions) {
           })
           .catch((err) => {
             if (speakSeqRef.current !== seq) return;
-            setInterimText('');
             const msg = err instanceof Error ? err.message : 'Request failed';
             setVoiceError(`Gemini voice unavailable (${msg}) — using browser voice.`);
             speakWithBrowser(text, seq);

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Dices,
+  Loader2,
   Mic,
   MicOff,
   Pause,
@@ -140,6 +141,12 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
       ring: 'border-slate-700',
       bg: 'bg-slate-900/90',
     },
+    loading_voice: {
+      label: 'Loading DM Voiceover...',
+      sub: 'Generating audio for the next DM prompt — playback starts automatically',
+      ring: 'border-amber-400/80 shadow-[0_0_32px_rgba(251,191,36,0.3)] animate-pulse',
+      bg: 'bg-amber-500/10',
+    },
     speaking: {
       label: 'DM is Speaking...',
       sub: 'Tap to interrupt & speak',
@@ -172,7 +179,11 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
     },
   };
 
-  const orb = orbConfig[voiceStatus];
+  const effectiveStatus: VoiceLoopStatus =
+    busy && voiceStatus !== 'loading_voice' && voiceStatus !== 'speaking'
+      ? 'thinking'
+      : voiceStatus;
+  const orb = orbConfig[effectiveStatus];
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -229,6 +240,28 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
           <span>{voiceError}</span>
         </div>
       )}
+
+      {voiceStatus === 'loading_voice' ? (
+        <div className="flex items-center gap-3 rounded-2xl border border-amber-400/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+          <Loader2 className="h-5 w-5 shrink-0 animate-spin text-amber-400" />
+          <div>
+            <div className="font-bold">Loading voiceover for the next DM prompt...</div>
+            <div className="text-xs text-amber-200/80">
+              Generating {settings?.provider === 'gemini' ? `Gemini ${settings.geminiVoice || 'Charon'}` : 'AI'} narration — audio will begin in a few seconds.
+            </div>
+          </div>
+        </div>
+      ) : busy && voiceStatus !== 'speaking' ? (
+        <div className="flex items-center gap-3 rounded-2xl border border-violet-400/50 bg-violet-500/10 px-4 py-3 text-sm text-violet-100">
+          <Loader2 className="h-5 w-5 shrink-0 animate-spin text-violet-300" />
+          <div>
+            <div className="font-bold">Preparing the next DM prompt...</div>
+            <div className="text-xs text-violet-200/80">
+              Waiting for the Dungeon Master&apos;s response before loading voiceover.
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {!speechSupported && (
         <div className="flex items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
@@ -287,12 +320,16 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
             type="button"
             onClick={() => {
               if (!voiceActive) onStartHandsFree();
-              else if (voiceStatus === 'speaking') onInterruptAndListen();
+              else if (voiceStatus === 'speaking' || voiceStatus === 'loading_voice') onInterruptAndListen();
               else onStopHandsFree();
             }}
             className={`flex h-44 w-44 flex-col items-center justify-center rounded-full border-4 transition-all ${orb.ring} ${orb.bg}`}
           >
-            {voiceStatus === 'speaking' ? (
+            {voiceStatus === 'loading_voice' ? (
+              <Loader2 className="h-14 w-14 animate-spin text-amber-400" />
+            ) : effectiveStatus === 'thinking' ? (
+              <Loader2 className="h-14 w-14 animate-spin text-violet-400" />
+            ) : voiceStatus === 'speaking' ? (
               <Volume2 className="h-14 w-14 text-amber-400" />
             ) : voiceActive && !voicePaused ? (
               <Mic className="h-14 w-14 text-emerald-400" />
@@ -300,7 +337,13 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
               <MicOff className="h-14 w-14 text-slate-400" />
             )}
             <span className="mt-2 text-xs font-bold uppercase tracking-widest text-slate-200">
-              {voiceActive ? (voiceStatus === 'speaking' ? 'Interrupt' : 'Stop DM') : 'Start DM'}
+              {voiceStatus === 'loading_voice'
+                ? 'Skip Voice'
+                : voiceStatus === 'speaking'
+                  ? 'Interrupt'
+                  : voiceActive
+                    ? 'Stop DM'
+                    : 'Start DM'}
             </span>
           </button>
 
@@ -344,8 +387,16 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
           {/* Latest DM Spoken Line */}
           {lastDmMessage && (
             <div className="mt-5 w-full rounded-2xl border border-amber-500/25 bg-slate-950/80 p-4">
-              <div className="mb-1 text-xs font-bold uppercase tracking-wider text-lantern">
-                Latest Spoken DM Prompt
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-lantern">
+                  Latest Spoken DM Prompt
+                </span>
+                {voiceStatus === 'loading_voice' && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Loading voiceover...
+                  </span>
+                )}
               </div>
               <p className="text-base leading-relaxed text-slate-100">{lastDmMessage.content}</p>
             </div>
