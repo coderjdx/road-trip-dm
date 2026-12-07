@@ -10,9 +10,17 @@ import {
   type TranscriptMessage,
 } from '@road-trip-dm/shared';
 
+export function normalizeGeminiModel(model?: string): string {
+  const trimmed = model?.trim();
+  if (!trimmed || trimmed.startsWith('gemini-2.') || trimmed.startsWith('gemini-1.')) {
+    return 'gemini-3.5-flash-lite';
+  }
+  return trimmed;
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   provider: 'demo',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-3.5-flash-lite',
   geminiVoice: 'Charon',
   openaiModel: 'gpt-4o-mini',
   voiceMode: 'conversational',
@@ -226,7 +234,8 @@ export class SqliteRoadTripStore implements RoadTripStore {
     if (!row) {
       return { ...DEFAULT_SETTINGS };
     }
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(row.value) as Partial<AppSettings>) };
+    const merged = { ...DEFAULT_SETTINGS, ...(JSON.parse(row.value) as Partial<AppSettings>) };
+    return { ...merged, geminiModel: normalizeGeminiModel(merged.geminiModel) };
   }
 
   async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
@@ -461,7 +470,8 @@ export class PostgresRoadTripStore implements RoadTripStore {
     if (!res.rows[0]) {
       return { ...DEFAULT_SETTINGS };
     }
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(res.rows[0].value) as Partial<AppSettings>) };
+    const merged = { ...DEFAULT_SETTINGS, ...(JSON.parse(res.rows[0].value) as Partial<AppSettings>) };
+    return { ...merged, geminiModel: normalizeGeminiModel(merged.geminiModel) };
   }
 
   async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {

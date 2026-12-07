@@ -285,6 +285,15 @@ export function useHandsFreeVoice(options: UseHandsFreeVoiceOptions) {
     } catch {
       // ignore
     }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        const utter = new SpeechSynthesisUtterance('');
+        utter.volume = 0;
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // ignore
+      }
+    }
     void ensureMicStream();
   }, [ensureMicStream]);
 
@@ -684,15 +693,23 @@ export function useHandsFreeVoice(options: UseHandsFreeVoiceOptions) {
       setStatus('speaking');
 
       if (optionsRef.current.aiTtsEnabled) {
+        setInterimText('Synthesizing Gemini voice...');
         api
           .synthesizeVoice(text, optionsRef.current.geminiVoice)
           .then(async (res) => {
             if (speakSeqRef.current !== seq || !speakingRef.current) return;
-            if (!res) {
+            setInterimText('');
+            if (res.status === 'disabled') {
+              speakWithBrowser(text, seq);
+              return;
+            }
+            if (res.status === 'error') {
+              setVoiceError(`Gemini voice unavailable (${res.error}) — using browser voice.`);
               speakWithBrowser(text, seq);
               return;
             }
 
+            setVoiceError(null);
             setActiveTtsEngine('ai');
             const url = URL.createObjectURL(res.blob);
             audioUrlRef.current = url;
@@ -729,8 +746,11 @@ export function useHandsFreeVoice(options: UseHandsFreeVoiceOptions) {
               speakWithBrowser(text, seq);
             }
           })
-          .catch(() => {
+          .catch((err) => {
             if (speakSeqRef.current !== seq) return;
+            setInterimText('');
+            const msg = err instanceof Error ? err.message : 'Request failed';
+            setVoiceError(`Gemini voice unavailable (${msg}) — using browser voice.`);
             speakWithBrowser(text, seq);
           });
         return;

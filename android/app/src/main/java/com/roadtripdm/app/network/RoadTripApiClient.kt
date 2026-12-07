@@ -428,7 +428,7 @@ class RoadTripApiClient(private var baseUrl: String) {
     private fun parseSettings(o: JSONObject): ServerSettings {
         return ServerSettings(
             provider = o.optString("provider", "demo"),
-            geminiModel = o.optString("geminiModel", "gemini-2.5-flash"),
+            geminiModel = o.optString("geminiModel", "gemini-3.5-flash-lite"),
             openaiModel = o.optString("openaiModel", "gpt-4o-mini"),
             voiceMode = o.optString("voiceMode", "conversational"),
             wakeWord = o.optString("wakeWord", "hey dm"),

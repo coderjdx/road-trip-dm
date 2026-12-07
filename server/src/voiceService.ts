@@ -1,4 +1,5 @@
 import type { AppSettings } from '@road-trip-dm/shared';
+import { normalizeGeminiModel } from './db.js';
 
 export const GEMINI_DM_VOICES = [
   { name: 'Charon', label: 'Charon (Warm, deep storyteller)' },
@@ -8,6 +9,28 @@ export const GEMINI_DM_VOICES = [
   { name: 'Aoede', label: 'Aoede (Melodic, theatrical)' },
   { name: 'Zephyr', label: 'Zephyr (Calm, steady)' },
 ] as const;
+
+const GEMINI_TTS_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  label: string,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function pcmToWav(
   pcmBuffer: Buffer,
@@ -48,6 +71,101 @@ function parseSampleRateFromMime(mimeType: string | undefined): number {
   return 24000;
 }
 
+async function callGeminiTtsModel(
+  apiKey: string,
+  model: string,
+  text: string,
+  voiceName: string,
+  useLegacySchema: boolean,
+): Promise<{ ok: boolean; status: number; errText: string; audio?: { buffer: Buffer; contentType: string } }> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const payload = useLegacySchema
+    ? {
+        contents: [
+          {
+            parts: [
+              {
+                text: `Read the following Dungeon Master narration aloud with natural warmth and clear pacing:\n\n${text}`,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+        },
+      }
+    : {
+        contents: [
+          {
+            parts: [
+              {
+                text,
+                speechMetadata: {
+                  style: 'Warm, clear, dramatic Dungeons & Dragons Dungeon Master narration.',
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              voice: voiceName,
+            },
+          },
+        },
+      };
+
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    12_000,
+    `Gemini TTS (${model})`,
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    return { ok: false, status: res.status, errText };
+  }
+
+  const json = (await res.json()) as any;
+  const part = json?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data);
+  if (!part?.inlineData?.data) {
+    return { ok: false, status: 500, errText: 'Gemini TTS returned no audio data.' };
+  }
+
+  const rawBytes = Buffer.from(String(part.inlineData.data), 'base64');
+  const isAlreadyWav =
+    rawBytes.length >= 12 &&
+    rawBytes.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    rawBytes.subarray(8, 12).toString('ascii') === 'WAVE';
+
+  const wavBuffer = isAlreadyWav
+    ? rawBytes
+    : pcmToWav(rawBytes, parseSampleRateFromMime(part.inlineData.mimeType), 1, 16);
+
+  return {
+    ok: true,
+    status: 200,
+    errText: '',
+    audio: {
+      buffer: wavBuffer,
+      contentType: 'audio/wav',
+    },
+  };
+}
+
 export async function synthesizeSpeech(
   text: string,
   settings: AppSettings,
@@ -59,72 +177,48 @@ export async function synthesizeSpeech(
   const geminiKey = settings.geminiApiKey || process.env.GEMINI_API_KEY;
   if (settings.provider === 'gemini' && geminiKey) {
     const voiceName = overrideVoice || settings.geminiVoice || 'Charon';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(geminiKey)}`;
+    let lastError = 'Gemini TTS failed.';
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text:
-                  'Read the following Dungeons & Dragons Dungeon Master narration aloud with natural warmth, dramatic storytelling pacing, and clear conversational enunciation. Speak only the narration:\n\n' +
-                  trimmed,
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName,
-              },
-            },
-          },
-        },
-      }),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Gemini TTS failed (${res.status}): ${errText.slice(0, 200)}`);
+    for (const model of GEMINI_TTS_MODELS) {
+      let attempt = await callGeminiTtsModel(geminiKey, model, trimmed, voiceName, false);
+      if (!attempt.ok && attempt.status === 400) {
+        attempt = await callGeminiTtsModel(geminiKey, model, trimmed, voiceName, true);
+      }
+      if (attempt.ok && attempt.audio) {
+        return {
+          ...attempt.audio,
+          engine: `${model}:${voiceName}`,
+        };
+      }
+      lastError = `Gemini TTS (${model}) failed (${attempt.status}): ${attempt.errText.slice(0, 220)}`;
+      if (attempt.status !== 404) {
+        break;
+      }
     }
 
-    const json = (await res.json()) as any;
-    const part = json?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data);
-    if (!part?.inlineData?.data) {
-      throw new Error('Gemini TTS returned no audio data.');
-    }
-
-    const pcmBytes = Buffer.from(String(part.inlineData.data), 'base64');
-    const sampleRate = parseSampleRateFromMime(part.inlineData.mimeType);
-    const wavBuffer = pcmToWav(pcmBytes, sampleRate, 1, 16);
-    return {
-      buffer: wavBuffer,
-      contentType: 'audio/wav',
-      engine: `gemini-tts:${voiceName}`,
-    };
+    throw new Error(lastError);
   }
 
   const openaiKey = settings.openaiApiKey || process.env.OPENAI_API_KEY;
   if (settings.provider === 'openai' && openaiKey) {
-    const res = await fetch('https://api.openai.com/v1/audio/speech', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${openaiKey}`,
+    const res = await fetchWithTimeout(
+      'https://api.openai.com/v1/audio/speech',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${openaiKey}`,
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini-tts',
+          voice: 'onyx',
+          input: trimmed,
+          response_format: 'mp3',
+        }),
       },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini-tts',
-        voice: 'onyx',
-        input: trimmed,
-        response_format: 'mp3',
-      }),
-    });
+      12_000,
+      'OpenAI TTS',
+    );
 
     if (!res.ok) {
       const errText = await res.text();
@@ -149,43 +243,45 @@ export async function transcribeAudio(
 ): Promise<{ transcript: string; engine: string }> {
   const geminiKey = settings.geminiApiKey || process.env.GEMINI_API_KEY;
   if (geminiKey && (settings.provider === 'gemini' || !settings.openaiApiKey)) {
-    const model = settings.geminiModel || 'gemini-2.5-flash';
+    const model = normalizeGeminiModel(settings.geminiModel);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: 'Transcribe the exact spoken words from this audio clip of players playing Dungeons & Dragons. Output ONLY the plain transcript text with no quotes, timestamps, or commentary. If there is only silence or background noise with no intelligible speech, return an empty string.',
-              },
-              {
-                inlineData: {
-                  mimeType: mimeType || 'audio/webm',
-                  data: audioBase64,
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: 'Transcribe the exact spoken words from this audio clip of players playing Dungeons & Dragons. Output ONLY the plain transcript text with no quotes, timestamps, or commentary. If there is only silence or background noise with no intelligible speech, return an empty string.',
                 },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0,
-        },
-      }),
-    });
+                {
+                  inlineData: {
+                    mimeType: mimeType || 'audio/webm',
+                    data: audioBase64,
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      },
+      15_000,
+      `Gemini STT (${model})`,
+    );
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`Gemini STT failed (${res.status}): ${errText.slice(0, 200)}`);
+      throw new Error(`Gemini STT failed (${res.status}): ${errText.slice(0, 220)}`);
     }
 
     const json = (await res.json()) as any;
     const text = String(json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '').trim();
     const cleaned = /^(\[?(silence|no speech|inaudible)\]?)$/i.test(text) ? '' : text;
-    return { transcript: cleaned, engine: 'gemini-stt' };
+    return { transcript: cleaned, engine: `gemini-stt:${model}` };
   }
 
   const openaiKey = settings.openaiApiKey || process.env.OPENAI_API_KEY;
@@ -196,11 +292,16 @@ export async function transcribeAudio(
     form.append('model', 'whisper-1');
     form.append('file', new Blob([buf], { type: mimeType || 'audio/webm' }), `speech.${ext}`);
 
-    const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${openaiKey}` },
-      body: form,
-    });
+    const res = await fetchWithTimeout(
+      'https://api.openai.com/v1/audio/transcriptions',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${openaiKey}` },
+        body: form,
+      },
+      15_000,
+      'OpenAI Whisper',
+    );
 
     if (!res.ok) {
       const errText = await res.text();

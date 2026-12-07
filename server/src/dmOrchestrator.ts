@@ -17,6 +17,7 @@ import {
   type PendingReaction,
   type TranscriptMessage,
 } from '@road-trip-dm/shared';
+import { normalizeGeminiModel } from './db.js';
 import {
   advanceTurn,
   applyHpChange,
@@ -184,25 +185,55 @@ Respond ONLY with valid JSON matching:
 }`;
 }
 
+async function fetchLlmWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  label: string,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function callGeminiJson(
   apiKey: string,
   model: string,
   systemPrompt: string,
   userPrompt: string,
 ): Promise<{ spokenText: string; sceneUpdate?: string; locationUpdate?: string; questLogAdd?: string; actions?: DmAction[] }> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.7,
-      },
-    }),
-  });
+  const activeModel = normalizeGeminiModel(model);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const generationConfig: Record<string, unknown> = {
+    responseMimeType: 'application/json',
+  };
+  if (!activeModel.includes('3.5-flash-lite')) {
+    generationConfig.temperature = 0.7;
+  }
+
+  const res = await fetchLlmWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig,
+      }),
+    },
+    20_000,
+    `Gemini API (${activeModel})`,
+  );
 
   if (!res.ok) {
     const errText = await res.text();
@@ -221,22 +252,27 @@ async function callOpenAiJson(
   systemPrompt: string,
   userPrompt: string,
 ): Promise<{ spokenText: string; sceneUpdate?: string; locationUpdate?: string; questLogAdd?: string; actions?: DmAction[] }> {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
+  const res = await fetchLlmWithTimeout(
+    'https://api.openai.com/v1/chat/completions',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        response_format: { type: 'json_object' },
+        temperature: 0.7,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
     },
-    body: JSON.stringify({
-      model,
-      response_format: { type: 'json_object' },
-      temperature: 0.7,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-    }),
-  });
+    20_000,
+    `OpenAI API (${model})`,
+  );
 
   if (!res.ok) {
     const errText = await res.text();

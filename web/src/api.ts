@@ -145,18 +145,47 @@ export const api = {
   synthesizeVoice: async (
     text: string,
     voiceName?: string,
-  ): Promise<{ blob: Blob; engine: string } | null> => {
-    const res = await fetch('/api/voice/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voiceName }),
-    });
-    if (res.status === 204 || !res.ok) {
-      return null;
+  ): Promise<
+    | { status: 'disabled' }
+    | { status: 'ok'; blob: Blob; engine: string }
+    | { status: 'error'; error: string }
+  > => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 14_000);
+    try {
+      const res = await fetch('/api/voice/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, voiceName }),
+        signal: controller.signal,
+      });
+      if (res.status === 204) {
+        return { status: 'disabled' };
+      }
+      if (!res.ok) {
+        let errorMsg = `HTTP ${res.status}`;
+        try {
+          const data = (await res.json()) as { error?: string };
+          if (data?.error) errorMsg = data.error;
+        } catch {
+          // ignore non-JSON error body
+        }
+        return { status: 'error', error: errorMsg };
+      }
+      const blob = await res.blob();
+      const engine = res.headers.get('X-Voice-Engine') || 'ai-tts';
+      return { status: 'ok', blob, engine };
+    } catch (err) {
+      const message =
+        err instanceof Error && err.name === 'AbortError'
+          ? 'Timed out after 14s'
+          : err instanceof Error
+            ? err.message
+            : 'Network error';
+      return { status: 'error', error: message };
+    } finally {
+      window.clearTimeout(timer);
     }
-    const blob = await res.blob();
-    const engine = res.headers.get('X-Voice-Engine') || 'ai-tts';
-    return { blob, engine };
   },
 
   transcribeVoice: (audioBase64: string, mimeType: string) =>

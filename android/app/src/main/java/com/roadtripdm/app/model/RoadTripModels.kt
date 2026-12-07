@@ -144,7 +144,7 @@ data class TranscriptEntry(
 
 data class ServerSettings(
     val provider: String = "demo",
-    val geminiModel: String = "gemini-2.5-flash",
+    val geminiModel: String = "gemini-3.5-flash-lite",
     val openaiModel: String = "gpt-4o-mini",
     val voiceMode: String = "conversational",
     val wakeWord: String = "hey dm",

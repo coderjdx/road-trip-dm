@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_SETTINGS } from '../db.js';
+import { DEFAULT_SETTINGS, normalizeGeminiModel } from '../db.js';
 import { pcmToWav, synthesizeSpeech } from '../voiceService.js';
+
+test('normalizeGeminiModel upgrades retired 1.x/2.x and blank models to gemini-3.5-flash-lite', () => {
+  assert.equal(normalizeGeminiModel(undefined), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel(''), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('gemini-2.5-flash'), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('gemini-2.0-flash-lite'), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('gemini-1.5-pro'), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeGeminiModel('gemini-3.8-flash'), 'gemini-3.8-flash');
+});
 
 test('pcmToWav prepends a valid 44-byte RIFF/WAVE PCM header', () => {
   const pcm = Buffer.alloc(4800, 0); // 100ms of 24kHz 16-bit mono silence
