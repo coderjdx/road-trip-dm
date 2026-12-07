@@ -136,6 +136,7 @@ function buildSystemPrompt(
   party: Character55e[],
   settings: AppSettings,
 ): string {
+  const adventure = STARTER_ADVENTURES.find((a) => a.id === campaign.adventureId);
   const partySummary = party.map((c) => ({
     name: c.name,
     playerName: c.playerName,
@@ -151,29 +152,73 @@ function buildSystemPrompt(
     spells: c.spells.map((s) => `${s.name} (L${s.level}, ${s.castingTime})`),
   }));
 
+  let combatBlock = 'Combat: NOT ACTIVE (Exploration)';
+  if (campaign.combat.active) {
+    const active = getActiveCombatant(campaign.combat);
+    const orderLines = campaign.combat.combatants.map((c, idx) => {
+      const status =
+        c.currentHp <= 0 ? 'Defeated' : c.bloodied ? 'Bloodied' : 'Healthy';
+      const marker = idx === campaign.combat.turnIndex ? '--> ACTIVE TURN: ' : '    ';
+      return `${marker}${c.name} (${c.isPlayer ? `PC/${c.playerName || 'Player'}` : 'Enemy'}, Init ${c.initiative}, HP ${c.currentHp}/${c.maxHp}, AC ${c.ac}, ${status})`;
+    });
+    const economyLine = active?.isPlayer
+      ? `Active PC Turn Economy: actionUsed=${active.turnEconomy.actionUsed}, bonusActionUsed=${active.turnEconomy.bonusActionUsed}, movementRemainingFt=${active.turnEconomy.movementRemainingFt}/${active.turnEconomy.movementMaxFt}, reactionAvailable=${active.turnEconomy.reactionAvailable}`
+      : '';
+    combatBlock = [
+      `ACTIVE COMBAT — Round ${campaign.combat.round}`,
+      `CURRENT ACTIVE TURN: ${active?.name ?? 'Unknown'} (${active?.isPlayer ? `Player: ${active.playerName || 'Player'}` : 'Enemy'})`,
+      ...orderLines,
+      economyLine,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  const plannedEncounters = adventure
+    ? adventure.encounters
+        .map(
+          (e) =>
+            `${e.name}: enemies=[${e.enemies.map((en) => `${en.name} (HP ${en.maxHp}, AC ${en.ac})`).join(', ')}]`,
+        )
+        .join('; ')
+    : 'None preset';
+
   return `You are Road Trip DM, a crisp, engaging Dungeon Master running D&D 5.5e (2024 Revised Rules) completely hands-free for players in a car.
 
-CRITICAL RULES:
-1. NEVER assume player actions, movement, or decisions. Describe the situation and ask the specific player what they do.
-2. ALL DICE ROLLS are executed by the server via your "actions" array. NEVER invent or state random die results before the server rolls them!
-   ${settings.manualRollOverride ? 'Manual roll override is ON: if a player states a natural d20 roll number, honor it; otherwise emit roll actions.' : 'App auto-rolls all dice by default.'}
-3. D&D 5.5e (2024) RULES:
+MANDATORY RULES:
+1. CONTINUITY: Never jump locations abruptly or forget active combat. Stay in the current scene/encounter until enemies are defeated, flee, or the players explicitly decide to move on. NEVER assume player actions or decisions.
+2. INITIATIVE & COMBAT START: The moment hostilities break out or combat begins, you MUST emit { "type": "start_combat", "enemies": [...] } in "actions". Never merely ask players to roll initiative without emitting "start_combat". Never narrate enemy turns yourself—the server executes enemy turns automatically.
+3. SERVER DICE ROLLS: Whenever a player attempts an attack, spell attack, skill/ability check, or saving throw, you MUST emit "roll_attack", "roll_check", or "roll_saving_throw" in "actions". NEVER invent die totals in "spokenText", and do NOT tell the player to roll dice unless manual roll override is enabled.
+   ${settings.manualRollOverride ? 'Manual roll override is ON: if a player states a natural d20 roll number, honor it; otherwise emit roll actions.' : 'App auto-rolls all dice on the server.'}
+4. EXPLICIT NEXT-SPEAKER HANDOFF: Always end "spokenText" by naming the exact character (and player name if known) you want to speak next (e.g., "Bram Ironvein (Driver), what do you do?"). While combat is active, ALWAYS address the CURRENT ACTIVE TURN character.
+5. D&D 5.5e (2024) & TURN ECONOMY DISCIPLINE:
    - Surprise grants Disadvantage on Initiative rolls (no skipped turn).
    - Drinking/administering a Potion of Healing is a Bonus Action.
-   - Weapon Masteries: Sap (disadvantage on target next attack), Vex (advantage on next attack vs target), Slow (-10 ft speed), Push (10 ft), Graze (ability mod damage on miss), Nick (off-hand light attack as part of Attack action), Cleave, Topple.
    - Bloodied = <= 50% max HP.
-4. TURN ECONOMY DISCIPLINE:
-   - In combat, track Action, Bonus Action, Movement (${30} ft default), and Reaction.
-   - After a player takes an Action, DO NOT emit "advance_turn" if they still have an unused Bonus Action or Movement—unless they explicitly say they end their turn! Instead, remind them what Bonus Actions or Movement they have left.
-   - When an enemy hits a Wizard with Shield, or moves out of melee reach, emit "prompt_reaction" and pause for the player's Reaction choice.
-5. VOICE-FIRST BREVITY: Keep "spokenText" to 2–4 vivid, easy-to-hear sentences. No markdown, asterisks, or bullet lists in spokenText.
+   - After a player takes an Action in combat, DO NOT emit "advance_turn" if they still have an unused Bonus Action or Movement—unless they explicitly say they end their turn!
+   - When an enemy triggers Shield or Opportunity Attack, emit "prompt_reaction" and pause for the player's choice.
+6. VOICE-FIRST BREVITY: Keep "spokenText" to 2–4 vivid, easy-to-hear sentences. No markdown, asterisks, or bullet lists in "spokenText".
+
+EXACT "actions" JSON SCHEMAS (use these exact field names):
+- start_combat: { "type": "start_combat", "enemies": [{ "name": "Goblin Raider", "maxHp": 12, "ac": 14, "speedFt": 30, "initiativeBonus": 2, "attackBonus": 4, "damageDice": "1d6+2" }], "surprisedNames": ["optional"] }
+- roll_attack: { "type": "roll_attack", "attackerName": "Exact Party Member Name", "targetName": "Exact Enemy Name", "weaponName": "Weapon or Spell Name", "advantage": "normal|advantage|disadvantage" }
+- roll_check: { "type": "roll_check", "characterName": "Exact Party Member Name", "skill": "Perception", "ability": "wis", "label": "Perception Check", "dc": 13, "advantage": "normal|advantage|disadvantage" }
+- roll_saving_throw: { "type": "roll_saving_throw", "characterName": "Exact Party Member Name", "ability": "dex", "label": "DEX Save", "dc": 13, "advantage": "normal|advantage|disadvantage" }
+- consume_economy: { "type": "consume_economy", "combatantName": "Exact Name", "action": true, "bonusAction": false, "movementFt": 15 }
+- hp_change: { "type": "hp_change", "targetName": "Exact Combatant Name", "delta": -6 }
+- prompt_reaction: { "type": "prompt_reaction", "targetName": "Exact Party Member Name", "actorName": "Enemy Name", "triggerType": "attack_hit|leaves_reach|spell_cast|damage_taken", "attackTotal": 16, "damage": 7 }
+- advance_turn: { "type": "advance_turn" }
+- end_combat: { "type": "end_combat" }
 
 CURRENT STATE:
 - Campaign: ${campaign.title} (${campaign.tone})
+- Premise: ${campaign.premise}
 - Location: ${campaign.location}
 - Scene: ${campaign.currentScene}
+- Quest Log: ${JSON.stringify(campaign.questLog)}
+- Planned Adventure Encounters: ${plannedEncounters}
 - Party: ${JSON.stringify(partySummary)}
-- Combat: ${JSON.stringify(campaign.combat)}
+- ${combatBlock}
 
 Respond ONLY with valid JSON matching:
 {
@@ -183,6 +228,263 @@ Respond ONLY with valid JSON matching:
   "questLogAdd": "optional string",
   "actions": [ ... ]
 }`;
+}
+
+export function normalizeEnemyTemplates(
+  rawEnemies: Partial<EnemyTemplate>[] | undefined,
+  party: Character55e[],
+  adventureId?: string,
+  textHint?: string,
+): EnemyTemplate[] {
+  const avgLevel = Math.max(
+    1,
+    Math.round(party.reduce((sum, c) => sum + c.level, 0) / Math.max(1, party.length)),
+  );
+  const defaultHp = Math.max(9, avgLevel * 8 + 4);
+  const defaultAc = Math.min(18, 12 + Math.floor(avgLevel / 2));
+  const defaultAtk = Math.min(10, 3 + Math.floor(avgLevel / 2));
+  const defaultDmg = avgLevel >= 5 ? '1d8+4' : '1d6+2';
+
+  if (Array.isArray(rawEnemies) && rawEnemies.length > 0) {
+    return rawEnemies.map((enemy, idx) => ({
+      name: String(enemy?.name || `Hostile Foe ${idx + 1}`).trim() || `Hostile Foe ${idx + 1}`,
+      maxHp: Number.isFinite(enemy?.maxHp) && Number(enemy?.maxHp) > 0 ? Number(enemy!.maxHp) : defaultHp,
+      ac: Number.isFinite(enemy?.ac) && Number(enemy?.ac) > 0 ? Number(enemy!.ac) : defaultAc,
+      speedFt: Number.isFinite(enemy?.speedFt) && Number(enemy?.speedFt) > 0 ? Number(enemy!.speedFt) : 30,
+      initiativeBonus: Number.isFinite(enemy?.initiativeBonus) ? Number(enemy!.initiativeBonus) : 2,
+      attackBonus: Number.isFinite(enemy?.attackBonus) ? Number(enemy!.attackBonus) : defaultAtk,
+      damageDice:
+        typeof enemy?.damageDice === 'string' && enemy.damageDice.trim()
+          ? enemy.damageDice.trim()
+          : defaultDmg,
+      statBlockSummary: enemy?.statBlockSummary,
+    }));
+  }
+
+  const adventure = STARTER_ADVENTURES.find((a) => a.id === adventureId);
+  if (adventure && adventure.encounters.length > 0) {
+    const lowerHint = (textHint || '').toLowerCase();
+    const matched =
+      adventure.encounters.find((enc) =>
+        enc.triggerKeywords.some((kw) => lowerHint.includes(kw.toLowerCase())),
+      ) ?? adventure.encounters[0];
+    if (matched.enemies.length > 0) {
+      return matched.enemies.map((en) => ({ ...en }));
+    }
+  }
+
+  return [
+    {
+      name: 'Hostile Raider 1',
+      maxHp: defaultHp,
+      ac: defaultAc,
+      speedFt: 30,
+      initiativeBonus: 2,
+      attackBonus: defaultAtk,
+      damageDice: defaultDmg,
+    },
+    {
+      name: 'Hostile Raider 2',
+      maxHp: Math.max(8, defaultHp - 2),
+      ac: Math.max(12, defaultAc - 1),
+      speedFt: 30,
+      initiativeBonus: 2,
+      attackBonus: defaultAtk,
+      damageDice: defaultDmg,
+    },
+  ];
+}
+
+const SAVE_ABILITY_PATTERNS: Array<{ pattern: RegExp; ability: AbilityKey }> = [
+  { pattern: /\b(strength|str)\s+sav(?:e|ing throw)\b/i, ability: 'str' },
+  { pattern: /\b(dexterity|dex)\s+sav(?:e|ing throw)\b/i, ability: 'dex' },
+  { pattern: /\b(constitution|con)\s+sav(?:e|ing throw)\b/i, ability: 'con' },
+  { pattern: /\b(intelligence|int)\s+sav(?:e|ing throw)\b/i, ability: 'int' },
+  { pattern: /\b(wisdom|wis)\s+sav(?:e|ing throw)\b/i, ability: 'wis' },
+  { pattern: /\b(charisma|cha)\s+sav(?:e|ing throw)\b/i, ability: 'cha' },
+];
+
+export function applyDmGuardrails(params: {
+  campaign: Campaign;
+  party: Character55e[];
+  speakerName?: string;
+  transcript: string;
+  spokenText: string;
+  actions: DmAction[];
+}): DmAction[] {
+  const { campaign, party, speakerName, transcript, spokenText, actions } = params;
+  const nextActions: DmAction[] = [...actions];
+
+  // Guardrail 1: Combat started in narration or player declared an attack/initiative without start_combat action
+  if (!campaign.combat.active && !nextActions.some((a) => a.type === 'start_combat')) {
+    const narrationStartsCombat =
+      /\b(roll (?:for )?initiative|initiative order|combat begins|into combat|ambush(?:es|ed)? you|springs? from cover|lunges? at|attacks? you|draws? (?:its|their) weapons?)\b/i.test(
+        spokenText,
+      );
+    const playerStartsCombat =
+      /\b(roll (?:for )?initiative|start combat|i attack|we attack|i charge|we charge|i shoot|i strike|i stab|i slash)\b/i.test(
+        transcript,
+      );
+
+    if (narrationStartsCombat || playerStartsCombat) {
+      nextActions.push({
+        type: 'start_combat',
+        enemies: normalizeEnemyTemplates(undefined, party, campaign.adventureId, `${transcript} ${spokenText}`),
+      });
+    }
+  }
+
+  // Guardrail 2: Active combat action/attack missing from LLM actions
+  if (campaign.combat.active) {
+    const active = getActiveCombatant(campaign.combat);
+    const activeChar =
+      party.find((c) => c.id === active?.characterId) ??
+      findCharacterByName(party, speakerName) ??
+      party[0];
+
+    if (active?.isPlayer && activeChar) {
+      if (isEndTurnPhrase(transcript) && !nextActions.some((a) => a.type === 'advance_turn')) {
+        nextActions.push({ type: 'advance_turn' });
+      } else if (
+        !nextActions.some((a) =>
+          [
+            'roll_attack',
+            'roll_check',
+            'roll_saving_throw',
+            'hp_change',
+            'consume_economy',
+            'advance_turn',
+            'end_combat',
+          ].includes(a.type),
+        ) &&
+        !active.turnEconomy.actionUsed &&
+        /\b(attack|strike|slash|swing|stab|shoot|fire|hit|cast|smite|eldritch blast|fire bolt|sacred flame|guiding bolt)\b/i.test(
+          transcript,
+        )
+      ) {
+        const lowerTx = transcript.toLowerCase();
+        const livingEnemy =
+          campaign.combat.combatants.find(
+            (c) => !c.isPlayer && c.currentHp > 0 && lowerTx.includes(c.name.toLowerCase()),
+          ) ?? campaign.combat.combatants.find((c) => !c.isPlayer && c.currentHp > 0);
+        const matchedWeapon =
+          activeChar.weapons.find((w) => lowerTx.includes(w.name.toLowerCase())) ??
+          activeChar.weapons[0];
+        nextActions.push({
+          type: 'roll_attack',
+          attackerName: activeChar.name,
+          targetName: livingEnemy?.name,
+          weaponName: matchedWeapon?.name,
+        });
+      }
+    }
+  }
+
+  // Guardrail 3: Skill check or saving throw requested without server roll action
+  if (
+    !nextActions.some((a) =>
+      ['start_combat', 'roll_attack', 'roll_check', 'roll_saving_throw', 'advance_turn'].includes(
+        a.type,
+      ),
+    )
+  ) {
+    const activeCombatChar = campaign.combat.active
+      ? party.find((c) => c.id === getActiveCombatant(campaign.combat)?.characterId)
+      : undefined;
+    const actingChar = activeCombatChar ?? findCharacterByName(party, speakerName) ?? party[0];
+
+    if (actingChar) {
+      const matchedSave = SAVE_ABILITY_PATTERNS.find((entry) => entry.pattern.test(spokenText));
+      if (matchedSave) {
+        nextActions.push({
+          type: 'roll_saving_throw',
+          characterName: actingChar.name,
+          ability: matchedSave.ability,
+          label: `${matchedSave.ability.toUpperCase()} Save`,
+          dc: 13,
+        });
+      } else {
+        const matchedSkill = Object.keys(SKILL_ABILITY_MAP).find((skill) => {
+          const escaped = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const dmAskedRoll = new RegExp(
+            `(?:(?:make|roll|give me|attempt|let'?s roll)\\s+(?:a|an)?\\s*${escaped}|\\b${escaped}\\s+check\\b)`,
+            'i',
+          );
+          const playerAskedRoll = new RegExp(
+            `(?:(?:roll|make|attempt|check|do|use|try)\\s+(?:a|an)?\\s*${escaped}|\\b${escaped}\\s+check\\b)`,
+            'i',
+          );
+          return dmAskedRoll.test(spokenText) || playerAskedRoll.test(transcript);
+        });
+
+        if (matchedSkill) {
+          nextActions.push({
+            type: 'roll_check',
+            characterName: actingChar.name,
+            skill: matchedSkill,
+            label: `${matchedSkill} Check`,
+            dc: 13,
+          });
+        }
+      }
+    }
+  }
+
+  return nextActions;
+}
+
+export function ensureNextSpeakerPrompt(
+  spokenText: string,
+  campaign: Campaign,
+  party: Character55e[],
+  lastSpeakerName?: string,
+): string {
+  const trimmed = spokenText.trim();
+  const tail = trimmed.slice(-180).toLowerCase();
+
+  if (campaign.combat.active) {
+    if (campaign.combat.pendingReaction) {
+      return trimmed;
+    }
+    const active = getActiveCombatant(campaign.combat);
+    if (active?.isPlayer) {
+      const fullName = active.name.toLowerCase();
+      const firstName = active.name.split(' ')[0].toLowerCase();
+      const mentionsActive =
+        tail.includes(fullName) || (firstName.length >= 2 && tail.includes(firstName));
+      if (mentionsActive && tail.includes('?')) {
+        return trimmed;
+      }
+      const playerLabel = active.playerName ? ` (${active.playerName})` : '';
+      return `${trimmed} ${active.name}${playerLabel}, it is your turn—what do you do?`.trim();
+    }
+    return trimmed;
+  }
+
+  if (party.length > 0) {
+    const mentionsAnyPlayer = party.some((c) => {
+      const fullName = c.name.toLowerCase();
+      const firstName = c.name.split(' ')[0].toLowerCase();
+      return tail.includes(fullName) || (firstName.length >= 2 && tail.includes(firstName));
+    });
+    if (mentionsAnyPlayer && tail.includes('?')) {
+      return trimmed;
+    }
+
+    const lastIdx = lastSpeakerName
+      ? party.findIndex(
+          (c) =>
+            c.name.toLowerCase() === lastSpeakerName.trim().toLowerCase() ||
+            c.playerName.toLowerCase() === lastSpeakerName.trim().toLowerCase(),
+        )
+      : -1;
+    const nextChar =
+      lastIdx >= 0 && party.length > 1 ? party[(lastIdx + 1) % party.length] : party[0];
+    const playerLabel = nextChar.playerName ? ` (${nextChar.playerName})` : '';
+    return `${trimmed} ${nextChar.name}${playerLabel}, what do you do?`.trim();
+  }
+
+  return trimmed;
 }
 
 async function fetchLlmWithTimeout(
@@ -290,11 +592,13 @@ function executeDmActions(
   party: Character55e[],
   actions: DmAction[],
   manualRollValue?: number,
+  speakerName?: string,
 ): {
   campaign: Campaign;
   rolls: DiceRollRecord[];
   combatEnded: boolean;
   turnAdvanced: boolean;
+  combatJustStarted: boolean;
   eventsSummary: string[];
 } {
   let nextCampaign = { ...campaign, combat: { ...campaign.combat } };
@@ -302,27 +606,16 @@ function executeDmActions(
   const eventsSummary: string[] = [];
   let combatEnded = false;
   let turnAdvanced = false;
+  let combatJustStarted = false;
 
   for (const act of actions) {
     if (act.type === 'start_combat' && !nextCampaign.combat.active) {
-      const enemies: EnemyTemplate[] =
-        act.enemies && act.enemies.length > 0
-          ? act.enemies
-          : [
-              {
-                name: 'Goblin Raider',
-                maxHp: 10,
-                ac: 15,
-                speedFt: 30,
-                initiativeBonus: 2,
-                attackBonus: 4,
-                damageDice: '1d6+2',
-              },
-            ];
+      const enemies = normalizeEnemyTemplates(act.enemies, party, nextCampaign.adventureId);
       const started = startCombat(party, enemies, { surprisedNames: act.surprisedNames });
       nextCampaign = { ...nextCampaign, combat: started.combat };
       rolls.push(...started.rolls);
       eventsSummary.push(started.announcement);
+      combatJustStarted = true;
     } else if (act.type === 'roll_check') {
       const ch = findCharacterByName(party, act.characterName) ?? party[0];
       if (!ch) continue;
@@ -361,7 +654,13 @@ function executeDmActions(
           : '';
       eventsSummary.push(`${formatRollForSpeech(roll)} ${outcome}`.trim());
     } else if (act.type === 'roll_attack') {
-      const attackerChar = findCharacterByName(party, act.attackerName);
+      const attackerChar =
+        findCharacterByName(party, act.attackerName) ??
+        (nextCampaign.combat.active
+          ? party.find((c) => c.id === getActiveCombatant(nextCampaign.combat)?.characterId)
+          : undefined) ??
+        findCharacterByName(party, speakerName) ??
+        party[0];
       const target =
         findCombatantByName(nextCampaign.combat.combatants, act.targetName) ??
         nextCampaign.combat.combatants.find((c) => !c.isPlayer && c.currentHp > 0);
@@ -373,10 +672,30 @@ function executeDmActions(
       if (attackerChar) {
         const weapon =
           attackerChar.weapons.find((w) =>
-            act.weaponName ? w.name.toLowerCase().includes(act.weaponName.toLowerCase()) : true,
-          ) ?? attackerChar.weapons[0];
-        const atkBonus = weapon?.attackBonus ?? 4;
-        const atkRoll = rollD20Test(attackerChar.name, `${weapon?.name ?? 'Attack'} Attack`, atkBonus, {
+            act.weaponName ? w.name.toLowerCase().includes(act.weaponName.toLowerCase()) : false,
+          ) ?? null;
+        const matchedSpell =
+          !weapon && act.weaponName
+            ? attackerChar.spells.find((s) =>
+                s.name.toLowerCase().includes(act.weaponName!.toLowerCase()),
+              )
+            : undefined;
+        const fallbackWeapon = weapon ?? (!matchedSpell ? attackerChar.weapons[0] : undefined);
+        const spellMod = Math.max(
+          abilityMod(attackerChar.abilities.int),
+          abilityMod(attackerChar.abilities.wis),
+          abilityMod(attackerChar.abilities.cha),
+        );
+        const atkLabel = fallbackWeapon?.name ?? matchedSpell?.name ?? act.weaponName ?? 'Attack';
+        const atkBonus = fallbackWeapon
+          ? fallbackWeapon.attackBonus
+          : matchedSpell
+            ? attackerChar.proficiencyBonus + spellMod
+            : 4;
+        const dmgDice = fallbackWeapon?.damageDice ?? (matchedSpell ? '1d10' : '1d8+3');
+        const dmgType = fallbackWeapon?.damageType ?? (matchedSpell ? 'magic' : '');
+
+        const atkRoll = rollD20Test(attackerChar.name, `${atkLabel} Attack`, atkBonus, {
           advantage: act.advantage ?? 'normal',
           manualNaturalRoll: manualRollValue,
         });
@@ -392,9 +711,9 @@ function executeDmActions(
         const isHit = atkRoll.isCritical || (!atkRoll.isFumble && atkRoll.total >= targetAc);
 
         if (isHit) {
-          const dmgRoll = rollDice(weapon?.damageDice ?? '1d8+3', {
+          const dmgRoll = rollDice(dmgDice, {
             rollerName: attackerChar.name,
-            label: `${weapon?.name ?? 'Weapon'} Damage`,
+            label: `${atkLabel} Damage`,
             critical: atkRoll.isCritical,
           });
           rolls.push(dmgRoll);
@@ -405,11 +724,11 @@ function executeDmActions(
             const statusBits: string[] = [];
             if (hpRes.newlyBloodied) statusBits.push(`${target.name} is now Bloodied!`);
             if (hpRes.newlyDefeated) statusBits.push(`${target.name} is defeated!`);
-            const masteryText = weapon?.mastery
-              ? ` ${weapon.mastery} mastery triggers: ${WEAPON_MASTERY_RULES[weapon.mastery]}`
+            const masteryText = fallbackWeapon?.mastery
+              ? ` ${fallbackWeapon.mastery} mastery triggers: ${WEAPON_MASTERY_RULES[fallbackWeapon.mastery]}`
               : '';
             eventsSummary.push(
-              `${attackerChar.name} hits ${target.name} (${atkRoll.total} vs AC ${targetAc}) for ${dmgRoll.total} ${weapon?.damageType ?? ''} damage!${masteryText} ${statusBits.join(' ')}`.trim(),
+              `${attackerChar.name} hits ${target.name} (${atkRoll.total} vs AC ${targetAc}) for ${dmgRoll.total} ${dmgType} damage!${masteryText} ${statusBits.join(' ')}`.trim(),
             );
           } else {
             eventsSummary.push(
@@ -418,7 +737,7 @@ function executeDmActions(
           }
         } else {
           // Check Graze mastery!
-          if (weapon?.mastery === 'Graze' && target) {
+          if (fallbackWeapon?.mastery === 'Graze' && target) {
             const grazeDmg = Math.max(1, abilityMod(attackerChar.abilities.str));
             const hpRes = applyHpChange(nextCampaign.combat, target.id, -grazeDmg);
             nextCampaign.combat = hpRes.combat;
@@ -476,7 +795,7 @@ function executeDmActions(
     eventsSummary.push('All enemies are defeated! Combat ends.');
   }
 
-  return { campaign: nextCampaign, rolls, combatEnded, turnAdvanced, eventsSummary };
+  return { campaign: nextCampaign, rolls, combatEnded, turnAdvanced, combatJustStarted, eventsSummary };
 }
 
 function runEnemyTurnsUntilPlayerOrReaction(
@@ -873,9 +1192,22 @@ export async function processPlayerTurn(params: {
       reactionChoice: transcript,
       manualRollValue: resolvedManualRoll,
     });
+    const combinedReactionText = ensureNextSpeakerPrompt(
+      rxResult.messages.map((m) => m.content).join(' '),
+      rxResult.campaign,
+      party,
+      speakerName,
+    );
+    const dmMsg = makeMessage(
+      rxResult.campaign.id,
+      'dm',
+      'Road Trip DM',
+      combinedReactionText,
+      rxResult.rolls,
+    );
     return {
-      message: rxResult.messages[0],
-      extraMessages: rxResult.messages.slice(1),
+      message: dmMsg,
+      extraMessages: [playerMsg],
       campaign: rxResult.campaign,
       rolls: rxResult.rolls,
       unusedEconomy: null,
@@ -900,7 +1232,7 @@ export async function processPlayerTurn(params: {
   if (useGemini || useOpenAi) {
     const sysPrompt = buildSystemPrompt(campaign, party, settings);
     const recentHistory = history
-      .slice(-8)
+      .slice(-14)
       .map((m) => `${m.speakerName}: ${m.content}`)
       .join('\n');
     const userPrompt = `Recent conversation:\n${recentHistory}\n\nLatest player speech (${speakerName || 'Party'}): "${transcript}"`;
@@ -929,41 +1261,54 @@ export async function processPlayerTurn(params: {
       : campaign.questLog,
   };
 
+  const guardedActions = applyDmGuardrails({
+    campaign: updatedCampaign,
+    party,
+    speakerName,
+    transcript,
+    spokenText: aiDecision.spokenText,
+    actions: aiDecision.actions ?? [],
+  });
+
   const actionExec = executeDmActions(
     updatedCampaign,
     party,
-    aiDecision.actions ?? [],
+    guardedActions,
     resolvedManualRoll,
+    speakerName,
   );
   updatedCampaign = actionExec.campaign;
 
   let spokenText = aiDecision.spokenText.trim();
-  if (actionExec.eventsSummary.length > 0 && !useGemini && !useOpenAi) {
-    // In Demo mode, blend exact server roll/combat outcomes cleanly
+  if (actionExec.eventsSummary.length > 0) {
     const rollText = actionExec.eventsSummary.join(' ');
     if (!spokenText.includes(rollText)) {
       spokenText = `${spokenText} ${rollText}`.trim();
     }
-  } else if (actionExec.eventsSummary.length > 0 && (useGemini || useOpenAi)) {
-    // Ensure exact server dice totals are always spoken accurately
-    spokenText = `${spokenText} [${actionExec.eventsSummary.join(' ')}]`;
   }
 
   let unusedEconomy: UnusedEconomyDetails | null = null;
   let unusedHint: string | undefined;
-  const extraMessages: TranscriptMessage[] = [];
   const allRolls = [...actionExec.rolls];
 
-  // Authoritative 5.5e guardrail: follow up on unused Bonus Action / Movement
+  // Authoritative 5.5e guardrail: follow up on unused Bonus Action / Movement, or run enemy turns
   if (updatedCampaign.combat.active && !updatedCampaign.combat.pendingReaction) {
     const active = getActiveCombatant(updatedCampaign.combat);
-    if (active?.isPlayer && !actionExec.turnAdvanced) {
+    if (
+      !actionExec.combatJustStarted &&
+      active?.isPlayer &&
+      !actionExec.turnAdvanced &&
+      (active.turnEconomy.actionUsed || active.turnEconomy.bonusActionUsed)
+    ) {
       const charSheet = party.find((c) => c.id === active.characterId);
       const details = getUnusedEconomyDetails(active, charSheet);
       if (details.hasUnused && !isEndTurnPhrase(transcript)) {
         unusedEconomy = details;
         unusedHint = details.followUpPrompt;
-        if (!spokenText.toLowerCase().includes('bonus action') && !spokenText.toLowerCase().includes('movement')) {
+        if (
+          !spokenText.toLowerCase().includes('bonus action') &&
+          !spokenText.toLowerCase().includes('movement')
+        ) {
           spokenText = `${spokenText} ${details.followUpPrompt}`.trim();
         }
       }
@@ -971,10 +1316,15 @@ export async function processPlayerTurn(params: {
       // Enemy turn(s) run automatically after turn advance or if enemy rolled highest initiative!
       const enemyResult = runEnemyTurnsUntilPlayerOrReaction(updatedCampaign, party);
       updatedCampaign = enemyResult.campaign;
-      extraMessages.push(...enemyResult.messages);
       allRolls.push(...enemyResult.rolls);
+      if (enemyResult.messages.length > 0) {
+        const enemyNarration = enemyResult.messages.map((m) => m.content).join(' ');
+        spokenText = `${spokenText} ${enemyNarration}`.trim();
+      }
     }
   }
+
+  spokenText = ensureNextSpeakerPrompt(spokenText, updatedCampaign, party, speakerName);
 
   // Keep summaryRecap up to date for multi-drive resume
   updatedCampaign.summaryRecap = buildRollingSummary(updatedCampaign, spokenText);
@@ -984,13 +1334,13 @@ export async function processPlayerTurn(params: {
     'dm',
     'Road Trip DM',
     spokenText,
-    actionExec.rolls,
+    allRolls,
     unusedHint,
   );
 
   return {
     message: dmMsg,
-    extraMessages: [playerMsg, ...extraMessages],
+    extraMessages: [playerMsg],
     campaign: updatedCampaign,
     rolls: allRolls,
     unusedEconomy,
