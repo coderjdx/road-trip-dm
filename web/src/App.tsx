@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Car,
+  Download,
   HelpCircle,
   Home,
   Settings as SettingsIcon,
+  Share,
   Users,
+  X,
 } from 'lucide-react';
 import type {
   Campaign,
@@ -22,6 +25,7 @@ import { NewAdventureView } from './components/NewAdventureView';
 import { SettingsView } from './components/SettingsView';
 import { WelcomeView } from './components/WelcomeView';
 import { useHandsFreeVoice } from './hooks/useHandsFreeVoice';
+import { usePwaInstall } from './hooks/usePwaInstall';
 
 type Screen =
   | 'welcome'
@@ -46,6 +50,8 @@ export function App() {
   const [unusedEconomyHint, setUnusedEconomyHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [selectedVoiceUri, setSelectedVoiceUri] = useState('');
+  const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
+  const pwa = usePwaInstall();
 
   const activeCampaignRef = useRef<Campaign | null>(null);
   activeCampaignRef.current = activeCampaign;
@@ -226,6 +232,23 @@ export function App() {
           </button>
 
           <nav className="flex items-center gap-1.5">
+            {pwa.canInstall && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const outcome = await pwa.triggerInstall();
+                  if (outcome === 'ios-guide') {
+                    setShowIosInstallGuide(true);
+                  }
+                }}
+                className="mr-1 flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/25"
+                title="Install Road Trip DM to your Home Screen"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Install App</span>
+              </button>
+            )}
+
             {activeCampaign && screen !== 'drive' && (
               <button
                 type="button"
@@ -360,6 +383,55 @@ export function App() {
           />
         )}
       </main>
+      {showIosInstallGuide && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center"
+          onClick={() => setShowIosInstallGuide(false)}
+        >
+          <div
+            className="glass-card w-full max-w-md rounded-3xl border border-amber-500/35 p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-white">
+                  Add Road Trip DM to Home Screen
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Install it like a native app on iPhone or iPad—with automatic updates whenever a new version deploys.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowIosInstallGuide(false)}
+                className="rounded-xl p-1.5 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <ol className="mt-4 space-y-2.5 text-sm text-slate-200">
+              <li className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-xs font-bold text-amber-300">
+                  1
+                </span>
+                <span>
+                  Tap the <Share className="mx-1 inline h-4 w-4 text-sky-400" />{' '}
+                  <strong>Share</strong> button in Safari’s toolbar.
+                </span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-xs font-bold text-amber-300">
+                  2
+                </span>
+                <span>
+                  Scroll down and tap <strong>Add to Home Screen</strong>, then tap{' '}
+                  <strong>Add</strong>.
+                </span>
+              </li>
+            </ol>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
