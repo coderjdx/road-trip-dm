@@ -212,7 +212,7 @@ function buildSystemPrompt(
 
 MANDATORY RULES:
 1. CONTINUITY: Never jump locations abruptly or forget active combat. Stay in the current scene/encounter until enemies are defeated, flee, or the players explicitly decide to move on. NEVER assume player actions or decisions. If a player asks about their mission, objective, location, or what is going on, answer directly using the Campaign Premise, Quest Log, and Scene above.
-2. INITIATIVE & COMBAT START: The moment hostilities break out or combat begins, you MUST emit { "type": "start_combat", "enemies": [...] } in "actions". Never merely ask players to roll initiative without emitting "start_combat". Never narrate enemy turns yourself—the server executes enemy turns automatically.
+2. INITIATIVE & COMBAT START: The moment hostilities break out or combat begins, you MUST emit { "type": "start_combat", "enemies": [...] } in "actions". Never merely ask players to roll initiative without emitting "start_combat". If Combat is NOT ACTIVE and a player declares an attack (including third-person like "Rocky attacks..."), you MUST emit "start_combat" FIRST so the server rolls Initiative before resolving attacks. Never narrate enemy turns yourself—the server executes enemy turns automatically.
 3. SERVER DICE ROLLS: Whenever a player attempts an attack, spell attack, skill/ability check, or saving throw, you MUST emit "roll_attack", "roll_check", or "roll_saving_throw" in "actions". Whenever you emit a roll action, keep "spokenText" to 1 sentence describing only the attempt—do NOT state whether they hit, miss, spot, or succeed, and do NOT ask "what do you do?" yet because the server appends the exact roll outcome and turn handoff. NEVER invent die totals in "spokenText", and do NOT tell the player to roll dice unless manual roll override is enabled.
    ${settings.manualRollOverride ? 'Manual roll override is ON: if a player states a natural d20 roll number, honor it; otherwise emit roll actions.' : 'App auto-rolls all dice on the server.'}
 4. EXPLICIT NEXT-SPEAKER HANDOFF: Always end "spokenText" by naming the exact character (and player name if known) you want to speak next (e.g., "Bram Ironvein (Driver), what do you do?"). While combat is active, ALWAYS address the CURRENT ACTIVE TURN character.
@@ -338,24 +338,40 @@ export function applyDmGuardrails(params: {
   actions: DmAction[];
 }): DmAction[] {
   const { campaign, party, speakerName, transcript, spokenText, actions } = params;
-  const nextActions: DmAction[] = [...actions];
+  let nextActions: DmAction[] = [...actions];
 
   // Guardrail 1: Combat started in narration or player declared an attack/initiative without start_combat action
   if (!campaign.combat.active && !nextActions.some((a) => a.type === 'start_combat')) {
+    const hasPendingAttack = nextActions.some((a) => a.type === 'roll_attack');
     const narrationStartsCombat =
       /\b(roll (?:for )?initiative|initiative order|combat begins|into combat|ambush(?:es|ed)? you|springs? from cover|lunges? at|attacks? you|draws? (?:its|their) weapons?)\b/i.test(
         spokenText,
       );
     const playerStartsCombat =
-      /\b(roll (?:for )?initiative|start combat|i attack|we attack|i charge|we charge|i shoot|i strike|i stab|i slash)\b/i.test(
+      /\b(roll (?:for )?initiative|start combat|(?:i|we|[a-z]+)\s+(?:attack|attacks|charge|charges|shoot|shoots|strike|strikes|stab|stabs|slash|slashes|punch|punches|swing|swings|smite|smites|fire|fires)\b|unarmed strike|attacks? with|casts?\s+(?:fire bolt|scorching ray|thunderwave|shatter|magic missile|eldritch blast|guiding bolt|sacred flame|ray of frost|chromatic orb|witch bolt))/i.test(
         transcript,
       );
 
-    if (narrationStartsCombat || playerStartsCombat) {
-      nextActions.push({
+    if (hasPendingAttack || narrationStartsCombat || playerStartsCombat) {
+      nextActions.unshift({
         type: 'start_combat',
         enemies: normalizeEnemyTemplates(undefined, party, campaign.adventureId, `${transcript} ${spokenText}`),
       });
+    }
+  }
+
+  // Guardrail 1b: Prevent premature advance_turn when active player still has unspent Bonus Action or Movement
+  if (!isEndTurnPhrase(transcript) && nextActions.some((a) => a.type === 'advance_turn')) {
+    if (!campaign.combat.active) {
+      nextActions = nextActions.filter((a) => a.type !== 'advance_turn');
+    } else {
+      const active = getActiveCombatant(campaign.combat);
+      if (
+        active?.isPlayer &&
+        (!active.turnEconomy.bonusActionUsed || active.turnEconomy.movementRemainingFt > 0)
+      ) {
+        nextActions = nextActions.filter((a) => a.type !== 'advance_turn');
+      }
     }
   }
 
@@ -673,6 +689,7 @@ function executeDmActions(
   combatEnded: boolean;
   turnAdvanced: boolean;
   combatJustStarted: boolean;
+  attackDeferredForInitiative: boolean;
   eventsSummary: string[];
 } {
   let nextCampaign = { ...campaign, combat: { ...campaign.combat } };
@@ -681,6 +698,7 @@ function executeDmActions(
   let combatEnded = false;
   let turnAdvanced = false;
   let combatJustStarted = false;
+  let attackDeferredForInitiative = false;
 
   for (const act of actions) {
     if (act.type === 'start_combat' && !nextCampaign.combat.active) {
@@ -735,6 +753,15 @@ function executeDmActions(
           : undefined) ??
         findCharacterByName(party, speakerName) ??
         party[0];
+
+      if (combatJustStarted && nextCampaign.combat.active) {
+        const firstUp = getActiveCombatant(nextCampaign.combat);
+        if (firstUp && (!firstUp.isPlayer || firstUp.characterId !== attackerChar?.id)) {
+          attackDeferredForInitiative = true;
+          continue;
+        }
+      }
+
       const target =
         findCombatantByName(nextCampaign.combat.combatants, act.targetName) ??
         nextCampaign.combat.combatants.find((c) => !c.isPlayer && c.currentHp > 0);
@@ -744,30 +771,60 @@ function executeDmActions(
       );
 
       if (attackerChar) {
-        const weapon =
-          attackerChar.weapons.find((w) =>
-            act.weaponName ? w.name.toLowerCase().includes(act.weaponName.toLowerCase()) : false,
-          ) ?? null;
+        const wantsUnarmed =
+          Boolean(act.weaponName && /\b(unarmed|punch|kick|fist|headbutt)\b/i.test(act.weaponName)) &&
+          !attackerChar.weapons.some((w) => w.name.toLowerCase().includes('unarmed'));
+
+        const weapon = wantsUnarmed
+          ? null
+          : attackerChar.weapons.find((w) =>
+              act.weaponName ? w.name.toLowerCase().includes(act.weaponName.toLowerCase()) : false,
+            ) ?? null;
         const matchedSpell =
-          !weapon && act.weaponName
+          !wantsUnarmed && !weapon && act.weaponName
             ? attackerChar.spells.find((s) =>
                 s.name.toLowerCase().includes(act.weaponName!.toLowerCase()),
               )
             : undefined;
-        const fallbackWeapon = weapon ?? (!matchedSpell ? attackerChar.weapons[0] : undefined);
+        const fallbackWeapon =
+          !wantsUnarmed ? weapon ?? (!matchedSpell ? attackerChar.weapons[0] : undefined) : undefined;
         const spellMod = Math.max(
           abilityMod(attackerChar.abilities.int),
           abilityMod(attackerChar.abilities.wis),
           abilityMod(attackerChar.abilities.cha),
         );
-        const atkLabel = fallbackWeapon?.name ?? matchedSpell?.name ?? act.weaponName ?? 'Attack';
-        const atkBonus = fallbackWeapon
+
+        let atkLabel = fallbackWeapon?.name ?? matchedSpell?.name ?? act.weaponName ?? 'Attack';
+        let atkBonus = fallbackWeapon
           ? fallbackWeapon.attackBonus
           : matchedSpell
             ? attackerChar.proficiencyBonus + spellMod
             : 4;
-        const dmgDice = fallbackWeapon?.damageDice ?? (matchedSpell ? '1d10' : '1d8+3');
-        const dmgType = fallbackWeapon?.damageType ?? (matchedSpell ? 'magic' : '');
+        let dmgDice = fallbackWeapon?.damageDice ?? (matchedSpell ? '1d10' : '1d8+3');
+        let dmgType = fallbackWeapon?.damageType ?? (matchedSpell ? 'magic' : '');
+
+        if (wantsUnarmed) {
+          const isMonk = attackerChar.classes.some((c) => c.name.toLowerCase().includes('monk'));
+          const hasUnarmedFighting = attackerChar.features.some((f) =>
+            /unarmed fighting|tavern brawler/i.test(`${f.name} ${f.summary}`),
+          );
+          const hasClawTattoo = attackerChar.inventory.some((i) =>
+            /eldritch claw tattoo/i.test(i.name),
+          );
+          const strMod = abilityMod(attackerChar.abilities.str);
+          const dexMod = abilityMod(attackerChar.abilities.dex);
+          const atkMod = isMonk ? Math.max(strMod, dexMod) : strMod;
+          const bonus = hasClawTattoo ? 1 : 0;
+
+          atkLabel = 'Unarmed Strike';
+          atkBonus = attackerChar.proficiencyBonus + atkMod + bonus;
+          dmgType = 'Bludgeoning';
+          dmgDice = isMonk
+            ? `${attackerChar.level >= 11 ? '1d10' : attackerChar.level >= 5 ? '1d8' : '1d6'}+${atkMod + bonus}`
+            : hasUnarmedFighting
+              ? `1d6+${atkMod + bonus}`
+              : String(Math.max(1, 1 + atkMod + bonus));
+        }
 
         const atkRoll = rollD20Test(attackerChar.name, `${atkLabel} Attack`, atkBonus, {
           advantage: act.advantage ?? 'normal',
@@ -869,7 +926,15 @@ function executeDmActions(
     eventsSummary.push('All enemies are defeated! Combat ends.');
   }
 
-  return { campaign: nextCampaign, rolls, combatEnded, turnAdvanced, combatJustStarted, eventsSummary };
+  return {
+    campaign: nextCampaign,
+    rolls,
+    combatEnded,
+    turnAdvanced,
+    combatJustStarted,
+    attackDeferredForInitiative,
+    eventsSummary,
+  };
 }
 
 function runEnemyTurnsUntilPlayerOrReaction(
@@ -1374,7 +1439,9 @@ export async function processPlayerTurn(params: {
   );
   updatedCampaign = actionExec.campaign;
 
-  let spokenText = aiDecision.spokenText.trim();
+  let spokenText = actionExec.attackDeferredForInitiative
+    ? 'Combat erupts before the strike lands!'
+    : aiDecision.spokenText.trim();
   if (actionExec.eventsSummary.length > 0) {
     spokenText = spokenText
       .replace(/(?:^|\s)[^.!?]*\bwhat do you do(?:\s+next)?\?\s*$/i, '')
@@ -1393,7 +1460,6 @@ export async function processPlayerTurn(params: {
   if (updatedCampaign.combat.active && !updatedCampaign.combat.pendingReaction) {
     const active = getActiveCombatant(updatedCampaign.combat);
     if (
-      !actionExec.combatJustStarted &&
       active?.isPlayer &&
       !actionExec.turnAdvanced &&
       (active.turnEconomy.actionUsed || active.turnEconomy.bonusActionUsed)

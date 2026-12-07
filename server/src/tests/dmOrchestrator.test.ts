@@ -242,3 +242,91 @@ test('processPlayerTurn places roll outcome before final player prompt', async (
   assert.ok(rollIdx >= 0);
   assert.ok(promptIdx > rollIdx);
 });
+
+test('applyDmGuardrails prepends start_combat ahead of roll_attack on third-person out-of-combat attack', () => {
+  const party = [PREMADE_CHARACTERS[0], PREMADE_CHARACTERS[1]];
+  const firstFirst = party[0].name.split(' ')[0];
+  const campaign = makeCampaign();
+
+  const guarded = applyDmGuardrails({
+    campaign,
+    party,
+    speakerName: 'Party',
+    transcript: `${firstFirst} attacks with an unarmed strike.`,
+    spokenText: `${party[0].name} swings at the cult fanatic.`,
+    actions: [
+      {
+        type: 'roll_attack',
+        attackerName: party[0].name,
+        targetName: 'Storm Cult Fanatic',
+        weaponName: 'Unarmed Strike',
+      },
+    ],
+  });
+
+  assert.equal(guarded.length, 2);
+  assert.equal(guarded[0].type, 'start_combat');
+  assert.equal(guarded[1].type, 'roll_attack');
+});
+
+test('applyDmGuardrails strips premature advance_turn when active player has unspent Bonus Action or Movement', () => {
+  const party = [PREMADE_CHARACTERS[0], PREMADE_CHARACTERS[1]];
+  const started = startCombat(
+    party,
+    [
+      {
+        name: 'Storm Cult Fanatic',
+        maxHp: 45,
+        ac: 14,
+        speedFt: 30,
+        initiativeBonus: -10,
+        attackBonus: 6,
+        damageDice: '2d8+3',
+      },
+    ],
+    { manualInitiatives: { [party[0].name]: 20, [party[1].name]: 15 } },
+  );
+  const campaign = makeCampaign({ combat: started.combat });
+
+  const guarded = applyDmGuardrails({
+    campaign,
+    party,
+    speakerName: party[0].name,
+    transcript: `${party[0].name} attacks the fanatic!`,
+    spokenText: 'The blow lands solidly.',
+    actions: [
+      {
+        type: 'roll_attack',
+        attackerName: party[0].name,
+        targetName: 'Storm Cult Fanatic',
+      },
+      { type: 'advance_turn' },
+    ],
+  });
+
+  assert.equal(guarded.some((a) => a.type === 'advance_turn'), false);
+  assert.equal(guarded.some((a) => a.type === 'roll_attack'), true);
+});
+
+test('processPlayerTurn with third-person out-of-combat attack rolls Initiative and respects turn order/economy', async () => {
+  const party = [PREMADE_CHARACTERS[0], PREMADE_CHARACTERS[1]];
+  const firstFirst = party[0].name.split(' ')[0];
+  const campaign = makeCampaign();
+
+  const res = await processPlayerTurn({
+    campaign,
+    party,
+    history: [],
+    settings: { ...DEFAULT_SETTINGS, provider: 'demo' },
+    speakerName: 'Party',
+    transcript: `${firstFirst} attacks with an unarmed strike.`,
+  });
+
+  assert.equal(res.campaign.combat.active, true);
+  assert.ok(res.rolls.some((r) => r.label === 'Initiative'));
+  assert.ok(res.message.content.includes('Initiative is rolled'));
+  const active = res.campaign.combat.combatants[res.campaign.combat.turnIndex];
+  if (active.isPlayer && active.turnEconomy.actionUsed) {
+    assert.ok(res.unusedEconomy?.hasUnused);
+  }
+});
