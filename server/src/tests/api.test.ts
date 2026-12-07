@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 import { createApp } from '../app.js';
-import { RoadTripDatabase } from '../db.js';
+import { createDatabase } from '../db.js';
 
 async function startTestServer() {
-  const db = new RoadTripDatabase(':memory:');
+  const db = await createDatabase({ dbPath: ':memory:' });
   const app = createApp(db);
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -15,7 +15,7 @@ async function startTestServer() {
     baseUrl,
     close: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      db.close();
+      await db.close();
     },
   };
 }
@@ -26,8 +26,9 @@ test('Full API lifecycle: health, premades, D&D Beyond JSON import, combat turn 
     // 1. Health & seeded premades
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
-    const health = (await healthRes.json()) as { status: string };
+    const health = (await healthRes.json()) as { status: string; storage: string };
     assert.equal(health.status, 'ok');
+    assert.equal(health.storage, 'sqlite');
 
     const charsRes = await fetch(`${baseUrl}/api/characters`);
     const charsData = (await charsRes.json()) as { characters: any[] };

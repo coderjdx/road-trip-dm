@@ -11,6 +11,8 @@ services:
         value: 22.14.0
       - key: PORT
         value: 10000
+      - key: DATABASE_URL
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: OPENAI_API_KEY

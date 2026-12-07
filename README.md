@@ -1,6 +1,6 @@
 # Road Trip DM — Hands-Free D&D 5.5e Voice Dungeon Master
 
-Road Trip DM is a hands-free D&D 5.5e (2024 Revised Core Rules) Dungeon Master designed for car rides, featuring a **Web App**, a **shared Node/SQLite backend**, and a **native Android + Android Auto** companion.
+Road Trip DM is a hands-free D&D 5.5e (2024 Revised Core Rules) Dungeon Master designed for car rides, featuring a **Web App**, a **shared Node backend (SQLite locally or Supabase Postgres via `DATABASE_URL`)**, and a **native Android + Android Auto** companion.
 
 ## Key Features
 1. **Hands-Free Voice Loop**: Once DM mode starts, the DM speaks via TTS and automatically opens the mic to listen. Supports **Conversational mode** (`"Pause DM"` / `"Hey DM"` / `"End Turn"` / `"Recap"` / `"Repeat"`) and **Strict Wake-Word mode** so car side-chatter is ignored.
@@ -54,12 +54,13 @@ Open **Settings** in the Web or Android app:
 
 ---
 
-## Deploying to Render (Free Tier) & Persistence Notes
+## Deploying to Render (Free Tier) & Supabase Persistence
 
 1. Push this directory to a GitHub repository.
-2. In Render, create a **Blueprint** or **Web Service** pointing to the repo (`render.yaml` is included).
-3. Add optional `GEMINI_API_KEY` or `OPENAI_API_KEY` env vars in Render.
-4. Note: Render's free tier uses an ephemeral filesystem, so SQLite data resets on redeploy/sleep unless you mount a persistent disk or use the **Export / Import Backup** JSON buttons in Settings (or point `DB_PATH` to a mounted disk).
+2. *(Recommended)* Create a free Supabase project and copy the IPv4-compatible **Session pooler** PostgreSQL URI (`postgresql://...`).
+3. In Render, create a **Blueprint** or **Web Service** pointing to the repo (`render.yaml` is included).
+4. Set `DATABASE_URL` to your Supabase Pooler URI for permanent cloud saves, plus optional `GEMINI_API_KEY` or `OPENAI_API_KEY` env vars.
+5. Without `DATABASE_URL`, the server uses local SQLite (ephemeral on Render's free tier; use **Export / Import Backup** in Settings if running without Supabase).
 
 ---
 
