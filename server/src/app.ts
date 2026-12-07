@@ -28,6 +28,7 @@ import {
   fetchDndBeyondCharacter,
   parseDndBeyondPayload,
 } from './dndBeyondImporter.js';
+import { synthesizeSpeech, transcribeAudio } from './voiceService.js';
 
 function asyncHandler(
   fn: (req: Request<Record<string, string>>, res: Response) => Promise<void> | void,
@@ -49,8 +50,10 @@ async function maskSettings(db: RoadTripStore) {
   return {
     provider: s.provider,
     geminiModel: s.geminiModel,
+    geminiVoice: s.geminiVoice || 'Charon',
     openaiModel: s.openaiModel,
     voiceMode: s.voiceMode,
+    speechInputMode: s.speechInputMode || 'auto',
     wakeWord: s.wakeWord,
     manualRollOverride: s.manualRollOverride,
     ttsRate: s.ttsRate,
@@ -72,7 +75,7 @@ async function resolvePartyCharacters(
 export function createApp(db: RoadTripStore): Express {
   const app = express();
   app.use(cors());
-  app.use(express.json({ limit: '4mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -554,6 +557,50 @@ export function createApp(db: RoadTripStore): Express {
     '/api/backup/import',
     asyncHandler(async (req, res) => {
       const result = await db.importAllData(req.body ?? {});
+      res.json(result);
+    }),
+  );
+
+  // Neural Voice TTS & STT (Gemini / OpenAI)
+  app.post(
+    '/api/voice/tts',
+    asyncHandler(async (req, res) => {
+      const { text, voiceName } = req.body ?? {};
+      if (!text || !String(text).trim()) {
+        res.status(400).json({ error: 'text is required' });
+        return;
+      }
+      const settings = await db.getSettings();
+      const result = await synthesizeSpeech(
+        String(text),
+        settings,
+        voiceName ? String(voiceName) : undefined,
+      );
+      if (!result) {
+        res.status(204).end();
+        return;
+      }
+      res.setHeader('Content-Type', result.contentType);
+      res.setHeader('X-Voice-Engine', result.engine);
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(result.buffer);
+    }),
+  );
+
+  app.post(
+    '/api/voice/stt',
+    asyncHandler(async (req, res) => {
+      const { audioBase64, mimeType } = req.body ?? {};
+      if (!audioBase64 || typeof audioBase64 !== 'string') {
+        res.status(400).json({ error: 'audioBase64 is required' });
+        return;
+      }
+      const settings = await db.getSettings();
+      const result = await transcribeAudio(
+        audioBase64,
+        typeof mimeType === 'string' ? mimeType : 'audio/webm',
+        settings,
+      );
       res.json(result);
     }),
   );

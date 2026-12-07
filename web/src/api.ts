@@ -11,8 +11,10 @@ import type {
 export interface MaskedSettings {
   provider: 'demo' | 'gemini' | 'openai';
   geminiModel: string;
+  geminiVoice: string;
   openaiModel: string;
   voiceMode: 'conversational' | 'wake_word';
+  speechInputMode: 'auto' | 'browser' | 'ai_mic';
   wakeWord: string;
   manualRollOverride: boolean;
   ttsRate: number;
@@ -139,4 +141,27 @@ export const api = {
       '/api/backup/import',
       { method: 'POST', body: JSON.stringify(payload) },
     ),
+
+  synthesizeVoice: async (
+    text: string,
+    voiceName?: string,
+  ): Promise<{ blob: Blob; engine: string } | null> => {
+    const res = await fetch('/api/voice/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, voiceName }),
+    });
+    if (res.status === 204 || !res.ok) {
+      return null;
+    }
+    const blob = await res.blob();
+    const engine = res.headers.get('X-Voice-Engine') || 'ai-tts';
+    return { blob, engine };
+  },
+
+  transcribeVoice: (audioBase64: string, mimeType: string) =>
+    request<{ transcript: string; engine: string }>('/api/voice/stt', {
+      method: 'POST',
+      body: JSON.stringify({ audioBase64, mimeType }),
+    }),
 };

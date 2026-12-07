@@ -32,6 +32,10 @@ interface DriveModeViewProps {
   voicePaused: boolean;
   voiceStatus: VoiceLoopStatus;
   interimText: string;
+  micLevel: number;
+  voiceError: string | null;
+  activeTtsEngine: 'ai' | 'browser';
+  activeSttEngine: 'browser' | 'ai_mic';
   speechSupported: boolean;
   pendingReaction: PendingReaction | null;
   unusedEconomyHint: string | null;
@@ -40,6 +44,7 @@ interface DriveModeViewProps {
   onStopHandsFree: () => void;
   onTogglePause: () => void;
   onInterruptAndListen: () => void;
+  onFinishSpeakingNow: () => void;
   onToggleVoiceMode: () => void;
   onSendUtterance: (text: string, speakerName?: string, manualRollValue?: number) => Promise<void>;
   onEndTurn: () => Promise<void>;
@@ -58,6 +63,10 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
   voicePaused,
   voiceStatus,
   interimText,
+  micLevel,
+  voiceError,
+  activeTtsEngine,
+  activeSttEngine,
   speechSupported,
   pendingReaction,
   unusedEconomyHint,
@@ -66,6 +75,7 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
   onStopHandsFree,
   onTogglePause,
   onInterruptAndListen,
+  onFinishSpeakingNow,
   onToggleVoiceMode,
   onSendUtterance,
   onEndTurn,
@@ -189,7 +199,7 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
           <h2 className="font-display text-lg font-bold text-white">{campaign.title}</h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={onToggleVoiceMode}
             className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-amber-500/60"
@@ -197,17 +207,34 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
           >
             Mode: {settings?.voiceMode === 'wake_word' ? `Wake ("${settings.wakeWord}")` : 'Conversational'}
           </button>
-          <span className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300">
-            AI: {settings?.provider?.toUpperCase() || 'DEMO'}
+          <span className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-amber-300">
+            Voice:{' '}
+            {activeTtsEngine === 'ai'
+              ? settings?.provider === 'gemini'
+                ? `Gemini ${settings.geminiVoice || 'Charon'}`
+                : 'OpenAI TTS'
+              : settings?.provider === 'gemini' && (settings.hasGeminiKey || settings.envGeminiKeyAvailable)
+                ? `Gemini ${settings.geminiVoice || 'Charon'}`
+                : 'Browser'}
+          </span>
+          <span className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-emerald-300">
+            Mic: {activeSttEngine === 'ai_mic' ? 'AI Audio' : 'Web Speech'}
           </span>
         </div>
       </div>
+
+      {voiceError && (
+        <div className="flex items-center gap-3 rounded-2xl border border-red-500/50 bg-red-950/50 px-4 py-3 text-sm text-red-200">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-red-400" />
+          <span>{voiceError}</span>
+        </div>
+      )}
 
       {!speechSupported && (
         <div className="flex items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
           <AlertTriangle className="h-5 w-5 shrink-0 text-amber-400" />
           <span>
-            Web Speech Recognition is unavailable in this browser (Chrome/Edge desktop &amp; Android support it best). You can still use DM voice output (TTS) and the text bar below, or use the Android app.
+            Voice capture is unavailable in this browser. You can use the text bar below or open in Chrome/Safari with HTTPS.
           </span>
         </div>
       )}
@@ -277,9 +304,36 @@ export const DriveModeView: React.FC<DriveModeViewProps> = ({
             </span>
           </button>
 
-          <div className="mt-4 text-center">
+          <div className="mt-4 w-full text-center">
             <div className="text-xl font-bold text-white">{orb.label}</div>
             <div className="mt-1 text-sm text-slate-400">{orb.sub}</div>
+
+            {(voiceStatus === 'listening' || voiceStatus === 'wake_wait' || voiceStatus === 'paused') && (
+              <div className="mx-auto mt-3 max-w-xs space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                  <span>Mic Input Level</span>
+                  <span className={micLevel > 0.08 ? 'text-emerald-300' : 'text-slate-500'}>
+                    {micLevel > 0.08 ? 'Hearing audio' : 'Listening...'}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-75"
+                    style={{ width: `${Math.max(4, Math.round(micLevel * 100))}%` }}
+                  />
+                </div>
+                {activeSttEngine === 'ai_mic' && voiceStatus === 'listening' && (
+                  <button
+                    type="button"
+                    onClick={onFinishSpeakingNow}
+                    className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
+                  >
+                    Done Speaking (Send Now)
+                  </button>
+                )}
+              </div>
+            )}
+
             {interimText && (
               <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-4 py-2 text-sm italic text-emerald-200">
                 “{interimText}”

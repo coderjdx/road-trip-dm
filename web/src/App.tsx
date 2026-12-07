@@ -164,11 +164,22 @@ export function App() {
     }
   }, []);
 
+  const hasGemini = Boolean(settings?.hasGeminiKey || settings?.envGeminiKeyAvailable);
+  const hasOpenai = Boolean(settings?.hasOpenaiKey || settings?.envOpenaiKeyAvailable);
+  const aiTtsEnabled =
+    (settings?.provider === 'gemini' && hasGemini) ||
+    (settings?.provider === 'openai' && hasOpenai);
+  const aiSttEnabled = hasGemini || hasOpenai;
+
   const voice = useHandsFreeVoice({
     voiceMode: settings?.voiceMode ?? 'conversational',
     wakeWord: settings?.wakeWord ?? 'hey dm',
     ttsRate: settings?.ttsRate ?? 1.0,
     selectedVoiceUri,
+    aiTtsEnabled,
+    aiSttEnabled,
+    geminiVoice: settings?.geminiVoice ?? 'Charon',
+    speechInputMode: settings?.speechInputMode ?? 'auto',
     onUtterance: (text) => handleUtterance(text),
     onEndTurnCommand: handleEndTurn,
     onRecapCommand: handleRecap,
@@ -178,6 +189,7 @@ export function App() {
   speakRef.current = voice.speak;
 
   const handleStartOrResumeCampaign = async (campaignId: string, isResume: boolean) => {
+    voice.prepareAudioAndMic();
     setBusy(true);
     try {
       const details = await api.getCampaign(campaignId);
@@ -350,6 +362,10 @@ export function App() {
             voicePaused={voice.paused}
             voiceStatus={voice.status}
             interimText={voice.interimText}
+            micLevel={voice.micLevel}
+            voiceError={voice.voiceError}
+            activeTtsEngine={voice.activeTtsEngine}
+            activeSttEngine={voice.activeSttEngine}
             speechSupported={voice.speechSupported}
             pendingReaction={pendingReaction}
             unusedEconomyHint={unusedEconomyHint}
@@ -361,6 +377,7 @@ export function App() {
             onStopHandsFree={voice.stopHandsFree}
             onTogglePause={voice.togglePause}
             onInterruptAndListen={voice.interruptAndListen}
+            onFinishSpeakingNow={voice.finishSpeakingNow}
             onToggleVoiceMode={handleToggleVoiceMode}
             onSendUtterance={handleUtterance}
             onEndTurn={handleEndTurn}

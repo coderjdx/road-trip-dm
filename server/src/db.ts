@@ -13,8 +13,10 @@ import {
 export const DEFAULT_SETTINGS: AppSettings = {
   provider: 'demo',
   geminiModel: 'gemini-2.5-flash',
+  geminiVoice: 'Charon',
   openaiModel: 'gpt-4o-mini',
   voiceMode: 'conversational',
+  speechInputMode: 'auto',
   wakeWord: 'hey dm',
   manualRollOverride: false,
   ttsRate: 1.0,

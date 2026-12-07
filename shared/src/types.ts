@@ -186,9 +186,11 @@ export interface AppSettings {
   provider: 'demo' | 'gemini' | 'openai';
   geminiApiKey?: string;
   geminiModel: string;
+  geminiVoice?: string;
   openaiApiKey?: string;
   openaiModel: string;
   voiceMode: 'conversational' | 'wake_word';
+  speechInputMode?: 'auto' | 'browser' | 'ai_mic';
   wakeWord: string;
   manualRollOverride: boolean;
   ttsRate: number;

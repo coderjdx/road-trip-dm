@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
-import { Download, Key, Mic, Save, Upload } from 'lucide-react';
+import { Download, Key, Mic, Save, Upload, Volume2 } from 'lucide-react';
 import { api, type MaskedSettings } from '../api';
+
+const GEMINI_VOICES = [
+  ['Charon', 'Charon — Warm, deep storyteller'],
+  ['Fenrir', 'Fenrir — Bold, dramatic narrator'],
+  ['Kore', 'Kore — Clear, expressive guide'],
+  ['Puck', 'Puck — Lively, adventurous'],
+  ['Aoede', 'Aoede — Melodic, theatrical'],
+  ['Zephyr', 'Zephyr — Calm, steady'],
+] as const;
 
 interface SettingsViewProps {
   settings: MaskedSettings;
@@ -20,14 +29,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [provider, setProvider] = useState(settings.provider);
   const [geminiApiKey, setGeminiApiKey] = useState('');
   const [geminiModel, setGeminiModel] = useState(settings.geminiModel);
+  const [geminiVoice, setGeminiVoice] = useState(settings.geminiVoice || 'Charon');
   const [openaiApiKey, setOpenaiApiKey] = useState('');
   const [openaiModel, setOpenaiModel] = useState(settings.openaiModel);
   const [voiceMode, setVoiceMode] = useState(settings.voiceMode);
+  const [speechInputMode, setSpeechInputMode] = useState<'auto' | 'browser' | 'ai_mic'>(
+    settings.speechInputMode || 'auto',
+  );
   const [wakeWord, setWakeWord] = useState(settings.wakeWord);
   const [manualRollOverride, setManualRollOverride] = useState(settings.manualRollOverride);
   const [ttsRate, setTtsRate] = useState(settings.ttsRate);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,8 +51,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const payload: Record<string, unknown> = {
         provider,
         geminiModel,
+        geminiVoice,
         openaiModel,
         voiceMode,
+        speechInputMode,
         wakeWord: wakeWord.trim() || 'hey dm',
         manualRollOverride,
         ttsRate,
@@ -55,6 +71,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setStatusMsg(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePreviewVoice = async () => {
+    setPreviewing(true);
+    setStatusMsg(null);
+    try {
+      const res = await api.synthesizeVoice(
+        'Greetings, travelers. Lantern light flickers across the misty road ahead. Roll for initiative!',
+        geminiVoice,
+      );
+      if (!res) {
+        setStatusMsg('Save a Gemini or OpenAI API key first to preview neural AI voices.');
+        return;
+      }
+      const url = URL.createObjectURL(res.blob);
+      const audio = new Audio(url);
+      audio.playbackRate = ttsRate;
+      audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
+      setStatusMsg(`Playing ${res.engine} preview!`);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Preview failed');
+    } finally {
+      setPreviewing(false);
     }
   };
 
@@ -220,13 +261,54 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
 
             <label className="block text-sm text-slate-300">
-              Browser DM Voice
+              Gemini Natural DM Voice
+              <div className="mt-1.5 flex gap-2">
+                <select
+                  value={geminiVoice}
+                  onChange={(e) => setGeminiVoice(e.target.value)}
+                  className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+                >
+                  {GEMINI_VOICES.map(([val, label]) => (
+                    <option key={val} value={val}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={previewing}
+                  onClick={handlePreviewVoice}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+                >
+                  <Volume2 className="h-4 w-4" />
+                  {previewing ? 'Loading...' : 'Preview'}
+                </button>
+              </div>
+            </label>
+
+            <label className="block text-sm text-slate-300">
+              Speech Input Engine (Microphone)
+              <select
+                value={speechInputMode}
+                onChange={(e) =>
+                  setSpeechInputMode(e.target.value as 'auto' | 'browser' | 'ai_mic')
+                }
+                className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+              >
+                <option value="auto">Auto (Web Speech + AI Mic fallback)</option>
+                <option value="ai_mic">AI Audio Mic (Best for Safari / iOS / Brave / PWA)</option>
+                <option value="browser">Browser Web Speech Only</option>
+              </select>
+            </label>
+
+            <label className="block text-sm text-slate-300">
+              Browser Fallback Voice (Demo Mode)
               <select
                 value={selectedVoiceUri}
                 onChange={(e) => onSelectVoiceUri(e.target.value)}
                 className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
               >
-                <option value="">System Default Voice</option>
+                <option value="">Auto Best Natural Voice</option>
                 {voices.map((v) => (
                   <option key={v.voiceURI} value={v.voiceURI}>
                     {v.name} ({v.lang})
