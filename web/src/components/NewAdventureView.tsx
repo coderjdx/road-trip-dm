@@ -43,6 +43,7 @@ export const NewAdventureView: React.FC<NewAdventureViewProps> = ({
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [mode, setMode] = useState<'starter' | 'custom'>('starter');
+  const [levelFilter, setLevelFilter] = useState<'all' | 1 | 3 | 5 | 6 | 8 | 9>('all');
   const [selectedAdventureId, setSelectedAdventureId] = useState<string>(
     adventures[0]?.id || '',
   );
@@ -57,7 +58,14 @@ export const NewAdventureView: React.FC<NewAdventureViewProps> = ({
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedAdventure = adventures.find((a) => a.id === selectedAdventureId) ?? adventures[0];
+  const filteredAdventures =
+    levelFilter === 'all'
+      ? adventures
+      : adventures.filter((a) => a.recommendedLevel === levelFilter);
+  const selectedAdventure =
+    filteredAdventures.find((a) => a.id === selectedAdventureId) ??
+    filteredAdventures[0] ??
+    adventures[0];
   const selectedCharacters = characters.filter((c) => selectedPartyIds.includes(c.id));
 
   const toggleCharacter = (id: string) => {
@@ -172,42 +180,79 @@ export const NewAdventureView: React.FC<NewAdventureViewProps> = ({
           </div>
 
           {mode === 'starter' ? (
-            <div className="grid gap-4 md:grid-cols-3">
-              {adventures.map((adv) => {
-                const active = selectedAdventure?.id === adv.id;
-                return (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ['all', 'All Levels'],
+                    [1, 'Level 1'],
+                    [3, 'Level 3'],
+                    [5, 'Level 5'],
+                    [6, 'Level 6'],
+                    [8, 'Level 8'],
+                    [9, 'Level 9'],
+                  ] as const
+                ).map(([val, label]) => (
                   <button
-                    key={adv.id}
+                    key={String(val)}
                     type="button"
-                    onClick={() => setSelectedAdventureId(adv.id)}
-                    className={`glass-card flex flex-col justify-between rounded-3xl p-6 text-left transition ${
-                      active
-                        ? 'border-lantern ring-2 ring-amber-500/40'
-                        : 'hover:border-slate-600'
+                    onClick={() => {
+                      setLevelFilter(val);
+                      if (val !== 'all') {
+                        const match = adventures.find((a) => a.recommendedLevel === val);
+                        if (match) setSelectedAdventureId(match.id);
+                      }
+                    }}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      levelFilter === val
+                        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                        : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <div>
-                      <div className="flex items-center justify-between text-xs font-bold text-amber-300">
-                        <span>{adv.recommendedLevels}</span>
-                        <span>~{adv.estimatedDriveMinutes} min</span>
-                      </div>
-                      <h3 className="mt-2 font-display text-lg font-bold text-white">
-                        {adv.title}
-                      </h3>
-                      <p className="mt-1 text-xs text-slate-400">{adv.subtitle}</p>
-                      <p className="mt-3 text-sm leading-relaxed text-slate-300">{adv.premise}</p>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3 text-xs font-bold">
-                      <span className="text-slate-400">{adv.startingLocation}</span>
-                      {active && (
-                        <span className="inline-flex items-center gap-1 text-lantern">
-                          <Check className="h-4 w-4" /> Selected
-                        </span>
-                      )}
-                    </div>
+                    {label}
                   </button>
-                );
-              })}
+                ))}
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-3">
+                {filteredAdventures.map((adv) => {
+                  const active = selectedAdventure?.id === adv.id;
+                  return (
+                    <button
+                      key={adv.id}
+                      type="button"
+                      onClick={() => setSelectedAdventureId(adv.id)}
+                      className={`glass-card flex flex-col justify-between rounded-3xl p-6 text-left transition ${
+                        active
+                          ? 'border-lantern ring-2 ring-amber-500/40'
+                          : 'hover:border-slate-600'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                            Level {adv.recommendedLevel}
+                          </span>
+                          <span className="text-slate-400">~{adv.estimatedDriveMinutes} min</span>
+                        </div>
+                        <h3 className="mt-2 font-display text-lg font-bold text-white">
+                          {adv.title}
+                        </h3>
+                        <p className="mt-1 text-xs text-slate-400">{adv.subtitle}</p>
+                        <p className="mt-3 text-sm leading-relaxed text-slate-300">{adv.premise}</p>
+                      </div>
+                      <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3 text-xs font-bold">
+                        <span className="text-slate-400">{adv.startingLocation}</span>
+                        {active && (
+                          <span className="inline-flex items-center gap-1 text-lantern">
+                            <Check className="h-4 w-4" /> Selected
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <div className="glass-card space-y-4 rounded-3xl p-6">

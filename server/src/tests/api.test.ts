@@ -34,6 +34,13 @@ test('Full API lifecycle: health, premades, D&D Beyond JSON import, combat turn 
     const charsData = (await charsRes.json()) as { characters: any[] };
     assert.equal(charsData.characters.length, 5);
 
+    const advRes = await fetch(`${baseUrl}/api/adventures`);
+    const advData = (await advRes.json()) as { adventures: { recommendedLevel: number }[] };
+    assert.deepEqual(
+      advData.adventures.map((a) => a.recommendedLevel),
+      [1, 3, 5, 6, 8, 9],
+    );
+
     // 2. D&D Beyond Raw JSON Import
     const importRes = await fetch(`${baseUrl}/api/characters/import-dndbeyond`, {
       method: 'POST',

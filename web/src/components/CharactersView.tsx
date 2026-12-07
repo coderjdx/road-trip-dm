@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Download,
+  FileText,
   Plus,
   Shield,
   Sparkles,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Character55e, WeaponMastery } from '@road-trip-dm/shared';
 import { api } from '../api';
+import { CharacterSheetModal } from './CharacterSheetModal';
 
 interface CharactersViewProps {
   characters: Character55e[];
@@ -37,6 +39,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'roster' | 'create' | 'import'>('roster');
   const [sourceFilter, setSourceFilter] = useState<'all' | 'premade' | 'custom' | 'dndbeyond'>('all');
+  const [viewingCharacter, setViewingCharacter] = useState<Character55e | null>(null);
 
   const [ddbUrl, setDdbUrl] = useState('');
   const [ddbPlayerName, setDdbPlayerName] = useState('');
@@ -274,9 +277,13 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
                           {ch.playerName}
                         </span>
                       </div>
-                      <h3 className="mt-1.5 font-display text-lg font-bold text-white">
+                      <button
+                        type="button"
+                        onClick={() => setViewingCharacter(ch)}
+                        className="mt-1.5 text-left font-display text-lg font-bold text-white transition hover:text-amber-300"
+                      >
                         {ch.name}
-                      </h3>
+                      </button>
                       <p className="text-sm text-slate-400">
                         Level {ch.level} {ch.species}{' '}
                         {ch.classes
@@ -367,6 +374,15 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
                       ))}
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setViewingCharacter(ch)}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/20"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  View Full Character Sheet
+                </button>
               </div>
             ))}
           </div>
@@ -616,6 +632,13 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
             )}
           </form>
         </div>
+      )}
+
+      {viewingCharacter && (
+        <CharacterSheetModal
+          character={viewingCharacter}
+          onClose={() => setViewingCharacter(null)}
+        />
       )}
     </div>
   );

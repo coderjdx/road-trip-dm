@@ -207,6 +207,8 @@ export interface EnemyTemplate {
 
 export interface StarterAdventure {
   id: string;
+  tier: 'Tier 1' | 'Tier 2' | 'Tier 3';
+  recommendedLevel: 1 | 3 | 5 | 6 | 8 | 9;
   title: string;
   subtitle: string;
   recommendedLevels: string;

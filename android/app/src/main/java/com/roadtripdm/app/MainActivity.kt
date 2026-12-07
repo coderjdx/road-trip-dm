@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,6 +72,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.roadtripdm.app.model.CharacterSummary
 import com.roadtripdm.app.model.DriveUiState
 import com.roadtripdm.app.model.VoiceState
 import com.roadtripdm.app.ui.theme.ArcaneViolet
@@ -87,6 +89,7 @@ private enum class AppScreen {
     CONTINUE,
     NEW_ADVENTURE,
     CHARACTERS,
+    CHARACTER_SHEET,
     DRIVE,
     HELP,
     SETTINGS
@@ -109,6 +112,7 @@ class MainActivity : ComponentActivity() {
 private fun RoadTripPhoneApp(controller: HandsFreeVoiceController) {
     val state by controller.uiState.collectAsState()
     var screen by remember { mutableStateOf(AppScreen.WELCOME) }
+    var selectedCharacterId by remember { mutableStateOf<String?>(null) }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -128,8 +132,10 @@ private fun RoadTripPhoneApp(controller: HandsFreeVoiceController) {
                 ),
                 navigationIcon = {
                     if (screen != AppScreen.WELCOME) {
-                        IconButton(onClick = { screen = AppScreen.WELCOME }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Home", tint = LanternGold)
+                        IconButton(onClick = {
+                            screen = if (screen == AppScreen.CHARACTER_SHEET) AppScreen.CHARACTERS else AppScreen.WELCOME
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = LanternGold)
                         }
                     }
                 },
@@ -172,7 +178,7 @@ private fun RoadTripPhoneApp(controller: HandsFreeVoiceController) {
                     label = { Text("Drive") }
                 )
                 NavigationBarItem(
-                    selected = screen == AppScreen.CHARACTERS,
+                    selected = screen == AppScreen.CHARACTERS || screen == AppScreen.CHARACTER_SHEET,
                     onClick = { screen = AppScreen.CHARACTERS },
                     icon = { Icon(Icons.Default.Group, contentDescription = "Heroes") },
                     label = { Text("Heroes") }
@@ -216,11 +222,26 @@ private fun RoadTripPhoneApp(controller: HandsFreeVoiceController) {
                 )
                 AppScreen.CHARACTERS -> PartyTab(
                     state = state,
+                    onViewSheet = { id ->
+                        selectedCharacterId = id
+                        screen = AppScreen.CHARACTER_SHEET
+                    },
                     onImportDdb = { url, player, cb -> controller.importDndBeyond(url, player, cb) },
                     onCreateChar = { name, player, cls, lvl, hp, ac, cb ->
                         controller.createCharacter(name, player, cls, lvl, hp, ac, cb)
                     }
                 )
+                AppScreen.CHARACTER_SHEET -> {
+                    val ch = state.characters.firstOrNull { it.id == selectedCharacterId }
+                    if (ch != null) {
+                        CharacterSheetScreen(
+                            character = ch,
+                            onBack = { screen = AppScreen.CHARACTERS }
+                        )
+                    } else {
+                        screen = AppScreen.CHARACTERS
+                    }
+                }
                 AppScreen.DRIVE -> DriveTab(
                     state = state,
                     onStartOrStopVoice = {
@@ -538,8 +559,12 @@ private fun NewAdventureScreen(
 ) {
     var setupStep by remember { mutableStateOf(1) }
     var useCustom by remember { mutableStateOf(false) }
+    var levelFilter by remember { mutableStateOf(0) }
     var selectedAdvId by remember(state.adventures) {
         mutableStateOf(state.adventures.firstOrNull()?.id.orEmpty())
+    }
+    val filteredAdventures = remember(state.adventures, levelFilter) {
+        if (levelFilter == 0) state.adventures else state.adventures.filter { it.recommendedLevel == levelFilter }
     }
     var customTitle by remember { mutableStateOf("") }
     var customPremise by remember { mutableStateOf("") }
@@ -579,7 +604,32 @@ private fun NewAdventureScreen(
             }
 
             if (!useCustom) {
-                items(state.adventures) { adv ->
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf(0, 1, 3, 5, 6, 8, 9)) { lvl ->
+                            val selected = levelFilter == lvl
+                            OutlinedButton(
+                                onClick = {
+                                    levelFilter = lvl
+                                    if (lvl != 0) {
+                                        state.adventures.firstOrNull { it.recommendedLevel == lvl }?.let {
+                                            selectedAdvId = it.id
+                                        }
+                                    }
+                                },
+                                border = BorderStroke(1.dp, if (selected) EmeraldMic else Color.Gray),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    if (lvl == 0) "All" else "Lv $lvl",
+                                    fontSize = 12.sp,
+                                    color = if (selected) EmeraldMic else Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+                items(filteredAdventures) { adv ->
                     val picked = selectedAdvId == adv.id
                     Card(
                         colors = CardDefaults.cardColors(containerColor = if (picked) Color(0xFF292111) else SlateCard),
@@ -587,7 +637,7 @@ private fun NewAdventureScreen(
                         modifier = Modifier.fillMaxWidth().clickable { selectedAdvId = adv.id }
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("${adv.recommendedLevels} • ~${adv.estimatedDriveMinutes} min", color = LanternGold, fontSize = 12.sp)
+                            Text("Level ${adv.recommendedLevel} • ~${adv.estimatedDriveMinutes} min", color = LanternGold, fontSize = 12.sp)
                             Text(adv.title, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 17.sp)
                             Text(adv.subtitle, color = Color(0xFF94A3B8), fontSize = 13.sp)
                         }
@@ -995,6 +1045,7 @@ private fun DriveTab(
 @Composable
 private fun PartyTab(
     state: DriveUiState,
+    onViewSheet: (String) -> Unit,
     onImportDdb: (String, String, (String) -> Unit) -> Unit,
     onCreateChar: (String, String, String, Int, Int, Int, (String) -> Unit) -> Unit
 ) {
@@ -1036,13 +1087,21 @@ private fun PartyTab(
         }
 
         items(state.characters) { ch ->
-            Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(16.dp)) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = SlateCard),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onViewSheet(ch.id) }
+            ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text("${ch.name} (${ch.source.uppercase()})", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
                     Text("Lv ${ch.level} ${ch.species} ${ch.classLabel} • Player: ${ch.playerName}", color = Color(0xFF94A3B8), fontSize = 13.sp)
                     Text("HP ${ch.currentHp}/${ch.maxHp} • AC ${ch.ac} • Speed ${ch.speedFt} ft", color = LanternGold, fontSize = 13.sp)
                     if (ch.bonusActions.isNotEmpty()) {
                         Text("Bonus Actions: ${ch.bonusActions.joinToString(", ")}", color = EmeraldMic, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { onViewSheet(ch.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("View Full Character Sheet", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1189,6 +1248,266 @@ private fun SettingsTab(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Save Server Settings")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val SKILL_ABILITIES_55E = listOf(
+    "Acrobatics" to "dex",
+    "Animal Handling" to "wis",
+    "Arcana" to "int",
+    "Athletics" to "str",
+    "Deception" to "cha",
+    "History" to "int",
+    "Insight" to "wis",
+    "Intimidation" to "cha",
+    "Investigation" to "int",
+    "Medicine" to "wis",
+    "Nature" to "int",
+    "Perception" to "wis",
+    "Performance" to "cha",
+    "Persuasion" to "cha",
+    "Religion" to "int",
+    "Sleight of Hand" to "dex",
+    "Stealth" to "dex",
+    "Survival" to "wis"
+)
+
+private fun fmtSigned(n: Int): String = if (n >= 0) "+$n" else "$n"
+private fun abMod(score: Int): Int = kotlin.math.floor((score - 10) / 2.0).toInt()
+
+@Composable
+private fun CharacterSheetScreen(
+    character: CharacterSummary,
+    onBack: () -> Unit
+) {
+    val percMod = abMod(character.abilities["wis"] ?: 10) + when {
+        character.skillExpertise.any { it.equals("Perception", true) } -> character.proficiencyBonus * 2
+        character.skillProficiencies.any { it.equals("Perception", true) } -> character.proficiencyBonus
+        else -> 0
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = SlateCard),
+                border = BorderStroke(1.dp, LanternGold.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            when (character.source) {
+                                "premade" -> "PRE-MADE 5.5E"
+                                "dndbeyond" -> "D&D BEYOND${character.dndBeyondId?.let { " #$it" } ?: ""}"
+                                else -> "CUSTOM 5.5E"
+                            },
+                            color = LanternGold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(onClick = onBack) { Text("← Roster") }
+                    }
+                    Text(character.name, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    Text(
+                        "Lv ${character.level} ${character.species} • ${character.classLabel} • ${character.background}",
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 13.sp
+                    )
+                    Text("Player: ${character.playerName}", color = EmeraldMic, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "HP ${character.currentHp}/${character.maxHp}" +
+                            (if (character.tempHp > 0) " (+${character.tempHp} Temp)" else "") +
+                            " • AC ${character.ac} • Init ${fmtSigned(character.initiativeBonus)} • Speed ${character.speedFt}ft",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        "Prof Bonus ${fmtSigned(character.proficiencyBonus)} • Passive Perception ${10 + percMod} • Bloodied ≤${character.maxHp / 2}",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        // Abilities & Saves
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Ability Scores & Saving Throws", fontWeight = FontWeight.Bold, color = LanternGold)
+                    listOf("str", "dex", "con", "int", "wis", "cha").chunked(3).forEach { rowKeys ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowKeys.forEach { key ->
+                                val score = character.abilities[key] ?: 10
+                                val mod = abMod(score)
+                                val saveProf = character.savingThrowProficiencies.contains(key)
+                                val saveMod = mod + if (saveProf) character.proficiencyBonus else 0
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Obsidian),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(key.uppercase(), fontSize = 11.sp, color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold)
+                                        Text("$score (${fmtSigned(mod)})", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            "Save ${fmtSigned(saveMod)}${if (saveProf) " •" else ""}",
+                                            fontSize = 11.sp,
+                                            color = if (saveProf) EmeraldMic else Color(0xFF64748B)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Weapons
+        if (character.weapons.isNotEmpty()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Weapons & 2024 Mastery", fontWeight = FontWeight.Bold, color = LanternGold)
+                        character.weapons.forEach { w ->
+                            Text(
+                                "• ${w.name}: ${fmtSigned(w.attackBonus)} to hit, ${w.damageDice} ${w.damageType}" +
+                                    (w.mastery?.let { " [Mastery: $it]" } ?: ""),
+                                color = Color.White,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Features
+        if (character.features.isNotEmpty()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Features & Turn Economy", fontWeight = FontWeight.Bold, color = LanternGold)
+                        character.features.forEach { f ->
+                            val tag = when (f.actionType) {
+                                "bonus_action" -> "[BONUS]"
+                                "reaction" -> "[REACTION]"
+                                "action" -> "[ACTION]"
+                                else -> "[TRAIT]"
+                            }
+                            Column {
+                                Text("$tag ${f.name}", color = if (f.actionType == "bonus_action") EmeraldMic else Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                if (f.summary.isNotBlank()) {
+                                    Text(f.summary, color = Color(0xFF94A3B8), fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Spells & Slots
+        if (character.spells.isNotEmpty() || character.spellSlots.isNotEmpty()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Spellcasting & Slots", fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                        if (character.spellSlots.isNotEmpty()) {
+                            Text(
+                                character.spellSlots.joinToString(" • ") { "Lv ${it.level}: ${it.max - it.used}/${it.max}" },
+                                color = LanternGold,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        character.spells.forEach { s ->
+                            Text(
+                                "• ${s.name} (${if (s.level == 0) "Cantrip" else "Lv ${s.level}"}, ${s.castingTime.replace('_', ' ')})" +
+                                    if (s.concentration) " [Conc]" else "",
+                                color = Color.White,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 18 Skills
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Skills (• Prof, ★ Expertise)", fontWeight = FontWeight.Bold, color = LanternGold)
+                    SKILL_ABILITIES_55E.forEach { (skillName, ab) ->
+                        val isExpert = character.skillExpertise.any { it.equals(skillName, true) }
+                        val isProf = character.skillProficiencies.any { it.equals(skillName, true) }
+                        val total = abMod(character.abilities[ab] ?: 10) + when {
+                            isExpert -> character.proficiencyBonus * 2
+                            isProf -> character.proficiencyBonus
+                            else -> 0
+                        }
+                        val mark = when {
+                            isExpert -> "★"
+                            isProf -> "•"
+                            else -> "○"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                "$mark $skillName (${ab.uppercase()})",
+                                color = if (isExpert || isProf) Color.White else Color(0xFF94A3B8),
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                fmtSigned(total),
+                                color = if (isExpert) LanternGold else if (isProf) EmeraldMic else Color(0xFF94A3B8),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Inventory & Notes
+        if (character.inventory.isNotEmpty() || character.notes.isNotBlank()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = SlateCard), shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Equipment & Notes", fontWeight = FontWeight.Bold, color = LanternGold)
+                        character.inventory.forEach { item ->
+                            Text(
+                                "• ${item.name}" + (if (item.quantity > 1) " ×${item.quantity}" else "") +
+                                    (if (item.bonusActionUsable) " [Bonus Action]" else ""),
+                                color = Color.White,
+                                fontSize = 13.sp
+                            )
+                        }
+                        if (character.notes.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(character.notes, color = Color(0xFF94A3B8), fontSize = 12.sp)
+                        }
                     }
                 }
             }

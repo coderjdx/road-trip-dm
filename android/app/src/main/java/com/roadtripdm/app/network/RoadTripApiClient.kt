@@ -5,10 +5,15 @@ import com.roadtripdm.app.model.CampaignSummary
 import com.roadtripdm.app.model.CharacterSummary
 import com.roadtripdm.app.model.CombatSummary
 import com.roadtripdm.app.model.CombatantSummary
+import com.roadtripdm.app.model.FeatureInfo
+import com.roadtripdm.app.model.InventoryInfo
 import com.roadtripdm.app.model.PendingReactionSummary
 import com.roadtripdm.app.model.ServerSettings
+import com.roadtripdm.app.model.SpellInfo
+import com.roadtripdm.app.model.SpellSlotInfo
 import com.roadtripdm.app.model.TranscriptEntry
 import com.roadtripdm.app.model.TurnEconomySummary
+import com.roadtripdm.app.model.WeaponInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -63,6 +68,8 @@ class RoadTripApiClient(private var baseUrl: String) {
             val a = arr.getJSONObject(i)
             AdventureSummary(
                 id = a.getString("id"),
+                tier = a.optString("tier", "Tier 1"),
+                recommendedLevel = a.optInt("recommendedLevel", 1),
                 title = a.getString("title"),
                 subtitle = a.optString("subtitle"),
                 recommendedLevels = a.optString("recommendedLevels"),
@@ -231,18 +238,78 @@ class RoadTripApiClient(private var baseUrl: String) {
         val clsArr = o.optJSONArray("classes") ?: JSONArray()
         val classNames = (0 until clsArr.length()).map { i ->
             val c = clsArr.getJSONObject(i)
-            "${c.optString("name")} ${c.optInt("level", 1)}"
+            val sub = c.optString("subclass").takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+            "${c.optString("name")}$sub ${c.optInt("level", 1)}"
         }.joinToString(" / ")
 
+        val abilitiesObj = o.optJSONObject("abilities") ?: JSONObject()
+        val abilities = mapOf(
+            "str" to abilitiesObj.optInt("str", 10),
+            "dex" to abilitiesObj.optInt("dex", 10),
+            "con" to abilitiesObj.optInt("con", 10),
+            "int" to abilitiesObj.optInt("int", 10),
+            "wis" to abilitiesObj.optInt("wis", 10),
+            "cha" to abilitiesObj.optInt("cha", 10)
+        )
+
+        fun strList(arr: JSONArray?): List<String> {
+            if (arr == null) return emptyList()
+            return (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+        }
+
+        val weaponsArr = o.optJSONArray("weapons") ?: JSONArray()
+        val weapons = (0 until weaponsArr.length()).map { i ->
+            val w = weaponsArr.getJSONObject(i)
+            WeaponInfo(
+                name = w.optString("name", "Weapon"),
+                attackBonus = w.optInt("attackBonus", 0),
+                damageDice = w.optString("damageDice", "1d6"),
+                damageType = w.optString("damageType", ""),
+                mastery = w.optString("mastery").takeIf { it.isNotBlank() }
+            )
+        }
+
+        val spellsArr = o.optJSONArray("spells") ?: JSONArray()
+        val spells = (0 until spellsArr.length()).map { i ->
+            val s = spellsArr.getJSONObject(i)
+            SpellInfo(
+                name = s.optString("name"),
+                level = s.optInt("level", 0),
+                castingTime = s.optString("castingTime", "action"),
+                concentration = s.optBoolean("concentration", false),
+                summary = s.optString("summary", "")
+            )
+        }
+
+        val slotsObj = o.optJSONObject("spellSlots") ?: JSONObject()
+        val spellSlots = slotsObj.keys().asSequence().map { lvl ->
+            val s = slotsObj.getJSONObject(lvl)
+            SpellSlotInfo(level = lvl, max = s.optInt("max", 0), used = s.optInt("used", 0))
+        }.toList()
+
         val featArr = o.optJSONArray("features") ?: JSONArray()
+        val features = mutableListOf<FeatureInfo>()
         val baList = mutableListOf<String>()
         val rxList = mutableListOf<String>()
         for (i in 0 until featArr.length()) {
             val f = featArr.getJSONObject(i)
-            when (f.optString("actionType")) {
-                "bonus_action" -> baList.add(f.optString("name"))
-                "reaction" -> rxList.add(f.optString("name"))
+            val fName = f.optString("name")
+            val actType = f.optString("actionType", "passive")
+            features.add(FeatureInfo(name = fName, actionType = actType, summary = f.optString("summary", "")))
+            when (actType) {
+                "bonus_action" -> baList.add(fName)
+                "reaction" -> rxList.add(fName)
             }
+        }
+
+        val invArr = o.optJSONArray("inventory") ?: JSONArray()
+        val inventory = (0 until invArr.length()).map { i ->
+            val item = invArr.getJSONObject(i)
+            InventoryInfo(
+                name = item.optString("name"),
+                quantity = item.optInt("quantity", 1),
+                bonusActionUsable = item.optBoolean("bonusActionUsable", false)
+            )
         }
 
         return CharacterSummary(
@@ -250,13 +317,29 @@ class RoadTripApiClient(private var baseUrl: String) {
             name = o.getString("name"),
             playerName = o.optString("playerName", "Player"),
             source = o.optString("source", "custom"),
+            dndBeyondId = o.optString("dndBeyondId").takeIf { it.isNotBlank() },
             species = o.optString("species", "Human"),
+            background = o.optString("background", "Adventurer"),
             classLabel = classNames.ifBlank { "Adventurer" },
             level = o.optInt("level", 1),
+            proficiencyBonus = o.optInt("proficiencyBonus", 2),
+            initiativeBonus = o.optInt("initiativeBonus", 0),
             maxHp = o.optInt("maxHp", 10),
             currentHp = o.optInt("currentHp", 10),
+            tempHp = o.optInt("tempHp", 0),
             ac = o.optInt("ac", 10),
             speedFt = o.optInt("speedFt", 30),
+            heroicInspiration = o.optBoolean("heroicInspiration", false),
+            abilities = abilities,
+            savingThrowProficiencies = strList(o.optJSONArray("savingThrowProficiencies")),
+            skillProficiencies = strList(o.optJSONArray("skillProficiencies")),
+            skillExpertise = strList(o.optJSONArray("skillExpertise")),
+            weapons = weapons,
+            spells = spells,
+            spellSlots = spellSlots,
+            features = features,
+            inventory = inventory,
+            notes = o.optString("notes", ""),
             bonusActions = baList,
             reactions = rxList
         )
