@@ -185,3 +185,60 @@ test('processPlayerTurn starting combat rolls initiative, orders playerMsg befor
   assert.ok(res.message.content.includes('Initiative is rolled'));
   assert.equal(res.unusedEconomy, null);
 });
+
+test('mission question in offline/demo mode answers with campaign premise and questLog instead of brush fallback', async () => {
+  const party = [PREMADE_CHARACTERS[0], PREMADE_CHARACTERS[1]];
+  const campaign = makeCampaign();
+
+  const res = await processPlayerTurn({
+    campaign,
+    party,
+    history: [],
+    settings: { ...DEFAULT_SETTINGS, provider: 'demo' },
+    speakerName: 'Party',
+    transcript: 'What are we actually doing here? Do we have a mission?',
+  });
+
+  assert.ok(res.message.content.includes(campaign.premise));
+  assert.ok(res.message.content.includes(campaign.questLog[0]));
+  assert.equal(res.message.content.includes('wind rustles the brush'), false);
+});
+
+test('applyDmGuardrails detects stealthily synonym and resolves named character when speakerName is Party', () => {
+  const party = [PREMADE_CHARACTERS[0], PREMADE_CHARACTERS[1]];
+  const secondFirstName = party[1].name.split(' ')[0];
+  const campaign = makeCampaign();
+
+  const guarded = applyDmGuardrails({
+    campaign,
+    party,
+    speakerName: 'Party',
+    transcript: `${secondFirstName} will continue to move stealthily towards the fanatic.`,
+    spokenText: `${secondFirstName} creeps along the cracked stone.`,
+    actions: [],
+  });
+
+  assert.equal(guarded.length, 1);
+  assert.equal(guarded[0].type, 'roll_check');
+  assert.equal(guarded[0].skill, 'Stealth');
+  assert.equal(guarded[0].characterName, party[1].name);
+});
+
+test('processPlayerTurn places roll outcome before final player prompt', async () => {
+  const party = [PREMADE_CHARACTERS[0], PREMADE_CHARACTERS[1]];
+  const campaign = makeCampaign();
+
+  const res = await processPlayerTurn({
+    campaign,
+    party,
+    history: [],
+    settings: { ...DEFAULT_SETTINGS, provider: 'demo' },
+    speakerName: 'Party',
+    transcript: `${party[1].name.split(' ')[0]} checks Perception along the ridge.`,
+  });
+
+  const rollIdx = res.message.content.indexOf('rolled');
+  const promptIdx = res.message.content.toLowerCase().lastIndexOf('what do you do?');
+  assert.ok(rollIdx >= 0);
+  assert.ok(promptIdx > rollIdx);
+});

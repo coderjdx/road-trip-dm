@@ -243,45 +243,69 @@ export async function transcribeAudio(
 ): Promise<{ transcript: string; engine: string }> {
   const geminiKey = settings.geminiApiKey || process.env.GEMINI_API_KEY;
   if (geminiKey && (settings.provider === 'gemini' || !settings.openaiApiKey)) {
-    const model = normalizeGeminiModel(settings.geminiModel);
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+    const primaryModel = normalizeGeminiModel(settings.geminiModel);
+    const candidateModels = [
+      primaryModel,
+      ...(['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'] as const).filter(
+        (m) => m !== primaryModel,
+      ),
+    ];
 
-    const res = await fetchWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
+    let lastError: Error | null = null;
+    for (const model of candidateModels) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+
+      try {
+        const res = await fetchWithTimeout(
+          url,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
                 {
-                  text: 'Transcribe the exact spoken words from this audio clip of players playing Dungeons & Dragons. Output ONLY the plain transcript text with no quotes, timestamps, or commentary. If there is only silence or background noise with no intelligible speech, return an empty string.',
-                },
-                {
-                  inlineData: {
-                    mimeType: mimeType || 'audio/webm',
-                    data: audioBase64,
-                  },
+                  parts: [
+                    {
+                      text: 'Transcribe the exact spoken words from this audio clip of players playing Dungeons & Dragons. Output ONLY the plain transcript text with no quotes, timestamps, or commentary. If there is only silence or background noise with no intelligible speech, return an empty string.',
+                    },
+                    {
+                      inlineData: {
+                        mimeType: mimeType || 'audio/webm',
+                        data: audioBase64,
+                      },
+                    },
+                  ],
                 },
               ],
-            },
-          ],
-        }),
-      },
-      15_000,
-      `Gemini STT (${model})`,
-    );
+            }),
+          },
+          10_000,
+          `Gemini STT (${model})`,
+        );
 
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Gemini STT failed (${res.status}): ${errText.slice(0, 220)}`);
+        if (!res.ok) {
+          const errText = await res.text();
+          lastError = new Error(`Gemini STT (${model}) failed (${res.status}): ${errText.slice(0, 180)}`);
+          if ([404, 429, 500, 502, 503, 504].includes(res.status)) {
+            continue;
+          }
+          throw lastError;
+        }
+
+        const json = (await res.json()) as any;
+        const text = String(json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '').trim();
+        const cleaned = /^(\[?(silence|no speech|inaudible)\]?)$/i.test(text) ? '' : text;
+        return { transcript: cleaned, engine: `gemini-stt:${model}` };
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        if (!/Gemini STT \([^)]+\) failed \(4(?!04|29)\d\d\)/.test(lastError.message)) {
+          continue;
+        }
+        throw lastError;
+      }
     }
 
-    const json = (await res.json()) as any;
-    const text = String(json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '').trim();
-    const cleaned = /^(\[?(silence|no speech|inaudible)\]?)$/i.test(text) ? '' : text;
-    return { transcript: cleaned, engine: `gemini-stt:${model}` };
+    throw lastError ?? new Error('Gemini STT failed.');
   }
 
   const openaiKey = settings.openaiApiKey || process.env.OPENAI_API_KEY;

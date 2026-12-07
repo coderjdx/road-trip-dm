@@ -99,6 +99,7 @@ test('Full API lifecycle: health, premades, D&D Beyond JSON import, combat turn 
     });
     assert.equal(startRes.status, 200);
     const started = (await startRes.json()) as { message: any };
+    assert.ok(started.message.content.includes('Your mission:'));
     assert.ok(started.message.content.includes('What do you do?'));
 
     // 4. Trigger combat via voice utterance

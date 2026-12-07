@@ -105,6 +105,31 @@ function findCharacterByName(party: Character55e[], name?: string): Character55e
   );
 }
 
+function resolveSpeakerCharacter(
+  party: Character55e[],
+  speakerName?: string,
+  transcript?: string,
+): Character55e | undefined {
+  if (speakerName && speakerName.trim().toLowerCase() !== 'party') {
+    const matched = findCharacterByName(party, speakerName);
+    if (matched) return matched;
+  }
+  if (transcript) {
+    const lowerTx = transcript.toLowerCase();
+    const byFull = party.find((c) => lowerTx.includes(c.name.toLowerCase()));
+    if (byFull) return byFull;
+    const byFirst = party.find((c) => {
+      const first = c.name.split(' ')[0].toLowerCase();
+      return (
+        first.length >= 2 &&
+        new RegExp(`\\b${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lowerTx)
+      );
+    });
+    if (byFirst) return byFirst;
+  }
+  return party[0];
+}
+
 function findCombatantByName(combatants: Combatant[], name?: string): Combatant | undefined {
   if (!name) return undefined;
   const lower = name.trim().toLowerCase();
@@ -186,9 +211,9 @@ function buildSystemPrompt(
   return `You are Road Trip DM, a crisp, engaging Dungeon Master running D&D 5.5e (2024 Revised Rules) completely hands-free for players in a car.
 
 MANDATORY RULES:
-1. CONTINUITY: Never jump locations abruptly or forget active combat. Stay in the current scene/encounter until enemies are defeated, flee, or the players explicitly decide to move on. NEVER assume player actions or decisions.
+1. CONTINUITY: Never jump locations abruptly or forget active combat. Stay in the current scene/encounter until enemies are defeated, flee, or the players explicitly decide to move on. NEVER assume player actions or decisions. If a player asks about their mission, objective, location, or what is going on, answer directly using the Campaign Premise, Quest Log, and Scene above.
 2. INITIATIVE & COMBAT START: The moment hostilities break out or combat begins, you MUST emit { "type": "start_combat", "enemies": [...] } in "actions". Never merely ask players to roll initiative without emitting "start_combat". Never narrate enemy turns yourself—the server executes enemy turns automatically.
-3. SERVER DICE ROLLS: Whenever a player attempts an attack, spell attack, skill/ability check, or saving throw, you MUST emit "roll_attack", "roll_check", or "roll_saving_throw" in "actions". NEVER invent die totals in "spokenText", and do NOT tell the player to roll dice unless manual roll override is enabled.
+3. SERVER DICE ROLLS: Whenever a player attempts an attack, spell attack, skill/ability check, or saving throw, you MUST emit "roll_attack", "roll_check", or "roll_saving_throw" in "actions". Whenever you emit a roll action, keep "spokenText" to 1 sentence describing only the attempt—do NOT state whether they hit, miss, spot, or succeed, and do NOT ask "what do you do?" yet because the server appends the exact roll outcome and turn handoff. NEVER invent die totals in "spokenText", and do NOT tell the player to roll dice unless manual roll override is enabled.
    ${settings.manualRollOverride ? 'Manual roll override is ON: if a player states a natural d20 roll number, honor it; otherwise emit roll actions.' : 'App auto-rolls all dice on the server.'}
 4. EXPLICIT NEXT-SPEAKER HANDOFF: Always end "spokenText" by naming the exact character (and player name if known) you want to speak next (e.g., "Bram Ironvein (Driver), what do you do?"). While combat is active, ALWAYS address the CURRENT ACTIVE TURN character.
 5. D&D 5.5e (2024) & TURN ECONOMY DISCIPLINE:
@@ -391,7 +416,7 @@ export function applyDmGuardrails(params: {
     const activeCombatChar = campaign.combat.active
       ? party.find((c) => c.id === getActiveCombatant(campaign.combat)?.characterId)
       : undefined;
-    const actingChar = activeCombatChar ?? findCharacterByName(party, speakerName) ?? party[0];
+    const actingChar = activeCombatChar ?? resolveSpeakerCharacter(party, speakerName, transcript);
 
     if (actingChar) {
       const matchedSave = SAVE_ABILITY_PATTERNS.find((entry) => entry.pattern.test(spokenText));
@@ -404,7 +429,7 @@ export function applyDmGuardrails(params: {
           dc: 13,
         });
       } else {
-        const matchedSkill = Object.keys(SKILL_ABILITY_MAP).find((skill) => {
+        let matchedSkill = Object.keys(SKILL_ABILITY_MAP).find((skill) => {
           const escaped = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           const dmAskedRoll = new RegExp(
             `(?:(?:make|roll|give me|attempt|let'?s roll)\\s+(?:a|an)?\\s*${escaped}|\\b${escaped}\\s+check\\b)`,
@@ -416,6 +441,22 @@ export function applyDmGuardrails(params: {
           );
           return dmAskedRoll.test(spokenText) || playerAskedRoll.test(transcript);
         });
+
+        if (!matchedSkill) {
+          if (/\b(stealthily|sneak|sneaking|creep|creeping|tiptoe)\b/i.test(transcript)) {
+            matchedSkill = 'Stealth';
+          } else if (/\b(investigate|examine closely|search for clues)\b/i.test(transcript)) {
+            matchedSkill = 'Investigation';
+          } else if (/\b(spot|check if|scan the|listen closely|keep watch)\b/i.test(transcript)) {
+            matchedSkill = 'Perception';
+          } else if (/\b(persuade|convince|negotiate)\b/i.test(transcript)) {
+            matchedSkill = 'Persuasion';
+          } else if (/\b(intimidate|threaten)\b/i.test(transcript)) {
+            matchedSkill = 'Intimidation';
+          } else if (/\b(deceive|bluff|lie to)\b/i.test(transcript)) {
+            matchedSkill = 'Deception';
+          }
+        }
 
         if (matchedSkill) {
           nextActions.push({
@@ -507,6 +548,12 @@ async function fetchLlmWithTimeout(
   }
 }
 
+const GEMINI_DM_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.8-flash',
+] as const;
+
 async function callGeminiJson(
   apiKey: string,
   model: string,
@@ -514,38 +561,65 @@ async function callGeminiJson(
   userPrompt: string,
 ): Promise<{ spokenText: string; sceneUpdate?: string; locationUpdate?: string; questLogAdd?: string; actions?: DmAction[] }> {
   const activeModel = normalizeGeminiModel(model);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const generationConfig: Record<string, unknown> = {
-    responseMimeType: 'application/json',
-  };
-  if (!activeModel.includes('3.5-flash-lite')) {
-    generationConfig.temperature = 0.7;
+  const candidateModels = [
+    activeModel,
+    ...GEMINI_DM_FALLBACK_MODELS.filter((m) => m !== activeModel),
+  ];
+
+  let lastError: Error | null = null;
+
+  for (const candidate of candidateModels) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const generationConfig: Record<string, unknown> = {
+      responseMimeType: 'application/json',
+    };
+    if (!candidate.includes('3.5-flash-lite')) {
+      generationConfig.temperature = 0.7;
+    }
+
+    try {
+      const res = await fetchLlmWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            generationConfig,
+          }),
+        },
+        12_000,
+        `Gemini API (${candidate})`,
+      );
+
+      if (!res.ok) {
+        const errText = await res.text();
+        lastError = new Error(`Gemini API (${candidate}) error (${res.status}): ${errText.slice(0, 160)}`);
+        if ([404, 429, 500, 502, 503, 504].includes(res.status)) {
+          continue;
+        }
+        throw lastError;
+      }
+
+      const json = (await res.json()) as any;
+      const text = String(json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '').trim();
+      if (!text) {
+        lastError = new Error(`Gemini (${candidate}) returned an empty response.`);
+        continue;
+      }
+      const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      return JSON.parse(cleaned);
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      if (!/Gemini API \([^)]+\) error \(4(?!04|29)\d\d\)/.test(lastError.message)) {
+        continue;
+      }
+      throw lastError;
+    }
   }
 
-  const res = await fetchLlmWithTimeout(
-    url,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig,
-      }),
-    },
-    20_000,
-    `Gemini API (${activeModel})`,
-  );
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const json = (await res.json()) as any;
-  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error('Gemini returned an empty response.');
-  return JSON.parse(text);
+  throw lastError ?? new Error('Gemini API unavailable.');
 }
 
 async function callOpenAiJson(
@@ -1072,7 +1146,19 @@ function runDemoDmTurn(
   }
 
   // Out of combat!
-  const actingChar = findCharacterByName(party, speakerName) ?? party[0];
+  const actingChar = resolveSpeakerCharacter(party, speakerName, utterance);
+
+  if (
+    /\b(mission|quest|objective|goal|what are we doing|why are we here|where are we|what'?s happening|what is going on)\b/i.test(
+      lower,
+    )
+  ) {
+    const questText = campaign.questLog.length > 0 ? campaign.questLog.join(' ') : campaign.premise;
+    return {
+      spokenText: `You are at ${campaign.location}. ${campaign.premise} Your mission: ${questText}`,
+      actions: [],
+    };
+  }
 
   // Check if utterance triggers encounter combat
   const matchedEncounter = adventure?.encounters.find((enc) =>
@@ -1123,7 +1209,7 @@ function runDemoDmTurn(
     };
   }
 
-  if (/\b(sneak|stealth|hide|creep|quiet)\b/.test(lower) && actingChar) {
+  if (/\b(sneak|stealth|stealthily|sneaking|hide|creep|creeping|tiptoe|quiet)\b/.test(lower) && actingChar) {
     return {
       spokenText: `${actingChar.name} moves silently, keeping to the shadows.`,
       actions: [
@@ -1155,7 +1241,7 @@ function runDemoDmTurn(
   }
 
   return {
-    spokenText: `Got it—${actingChar?.name ?? 'the party'} proceeds cautiously through ${campaign.location}. Ahead, shadows shift near the bottleneck as wind rustles the brush. Do you want to scout closer, call out, or ready an attack?`,
+    spokenText: `Got it—${actingChar?.name ?? 'the party'} holds steady at ${campaign.location}. ${campaign.currentScene} Do you want to scout closer, talk, or ready an attack?`,
     actions: [],
   };
 }
@@ -1229,27 +1315,36 @@ export async function processPlayerTurn(params: {
     actions?: DmAction[];
   };
 
+  const effectiveSpeakerName =
+    resolveSpeakerCharacter(party, speakerName, transcript)?.name ?? speakerName;
+
   if (useGemini || useOpenAi) {
     const sysPrompt = buildSystemPrompt(campaign, party, settings);
     const recentHistory = history
       .slice(-14)
       .map((m) => `${m.speakerName}: ${m.content}`)
       .join('\n');
-    const userPrompt = `Recent conversation:\n${recentHistory}\n\nLatest player speech (${speakerName || 'Party'}): "${transcript}"`;
+    const userPrompt = `Recent conversation:\n${recentHistory}\n\nLatest player speech (${effectiveSpeakerName || 'Party'}): "${transcript}"`;
 
     try {
       aiDecision = useGemini
         ? await callGeminiJson(geminiKey!, settings.geminiModel, sysPrompt, userPrompt)
         : await callOpenAiJson(openaiKey!, settings.openaiModel, sysPrompt, userPrompt);
-    } catch (err) {
-      const demoFallback = runDemoDmTurn(campaign, party, speakerName, transcript, resolvedManualRoll);
+    } catch {
+      const demoFallback = runDemoDmTurn(
+        campaign,
+        party,
+        effectiveSpeakerName,
+        transcript,
+        resolvedManualRoll,
+      );
       aiDecision = {
         ...demoFallback,
-        spokenText: `${demoFallback.spokenText} (Switched to offline DM fallback: ${err instanceof Error ? err.message : 'API unavailable'})`,
+        spokenText: `${demoFallback.spokenText} (Note: AI DM was temporarily busy, so I answered offline.)`,
       };
     }
   } else {
-    aiDecision = runDemoDmTurn(campaign, party, speakerName, transcript, resolvedManualRoll);
+    aiDecision = runDemoDmTurn(campaign, party, effectiveSpeakerName, transcript, resolvedManualRoll);
   }
 
   let updatedCampaign: Campaign = {
@@ -1264,7 +1359,7 @@ export async function processPlayerTurn(params: {
   const guardedActions = applyDmGuardrails({
     campaign: updatedCampaign,
     party,
-    speakerName,
+    speakerName: effectiveSpeakerName,
     transcript,
     spokenText: aiDecision.spokenText,
     actions: aiDecision.actions ?? [],
@@ -1275,12 +1370,15 @@ export async function processPlayerTurn(params: {
     party,
     guardedActions,
     resolvedManualRoll,
-    speakerName,
+    effectiveSpeakerName,
   );
   updatedCampaign = actionExec.campaign;
 
   let spokenText = aiDecision.spokenText.trim();
   if (actionExec.eventsSummary.length > 0) {
+    spokenText = spokenText
+      .replace(/(?:^|\s)[^.!?]*\bwhat do you do(?:\s+next)?\?\s*$/i, '')
+      .trim();
     const rollText = actionExec.eventsSummary.join(' ');
     if (!spokenText.includes(rollText)) {
       spokenText = `${spokenText} ${rollText}`.trim();
@@ -1324,7 +1422,7 @@ export async function processPlayerTurn(params: {
     }
   }
 
-  spokenText = ensureNextSpeakerPrompt(spokenText, updatedCampaign, party, speakerName);
+  spokenText = ensureNextSpeakerPrompt(spokenText, updatedCampaign, party, effectiveSpeakerName);
 
   // Keep summaryRecap up to date for multi-drive resume
   updatedCampaign.summaryRecap = buildRollingSummary(updatedCampaign, spokenText);

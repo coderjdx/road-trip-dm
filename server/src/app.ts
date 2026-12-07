@@ -333,15 +333,18 @@ export function createApp(db: RoadTripStore): Express {
 
       const party = await resolvePartyCharacters(db, campaign.partyCharacterIds);
       const partyIntro = party.map((c) => `${c.name} (${c.playerName})`).join(', ');
+      const missionIntro =
+        campaign.questLog.length > 0 ? `Your mission: ${campaign.questLog[0]}` : '';
       const openingText = `${campaign.currentScene}`;
+      const welcomeLead = partyIntro
+        ? `Welcome ${partyIntro}, to ${campaign.title}.`
+        : `Welcome to ${campaign.title}.`;
       const msg: TranscriptMessage = {
         id: crypto.randomUUID(),
         campaignId: campaign.id,
         role: 'dm',
         speakerName: 'Road Trip DM',
-        content: partyIntro
-          ? `Welcome ${partyIntro}, to ${campaign.title}. ${openingText}`
-          : openingText,
+        content: [welcomeLead, missionIntro, openingText].filter(Boolean).join(' '),
         createdAt: new Date().toISOString(),
       };
       await db.addMessage(msg);
