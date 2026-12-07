@@ -1,0 +1,17 @@
+{
+  "name": "roadside-dm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hands-free D&D 5.5e voice Dungeon Master for Web, Android, and Android Auto",
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build -w @roadside-dm/shared && npm run build -w @roadside-dm/server && npm run build -w @roadside-dm/web",
+    "test": "npm run build -w @roadside-dm/shared && npm run build -w @roadside-dm/server && node --test server/dist/tests/*.test.js",
+    "start": "node server/dist/index.js"
+  }
+}
