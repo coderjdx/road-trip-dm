@@ -38,7 +38,7 @@ class HandsFreeVoiceController(private val appContext: Context) : TextToSpeech.O
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val initialUrl = prefs.getString("server_url", "http://10.0.2.2:3001") ?: "http://10.0.2.2:3001"
+    private val initialUrl = prefs.getString("server_url", "https://road-trip-dm.onrender.com") ?: "https://road-trip-dm.onrender.com"
     private val api = RoadTripApiClient(initialUrl)
 
     private val _uiState = MutableStateFlow(DriveUiState(serverUrl = initialUrl))

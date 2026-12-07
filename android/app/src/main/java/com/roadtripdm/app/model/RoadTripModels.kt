@@ -103,7 +103,7 @@ data class ServerSettings(
 )
 
 data class DriveUiState(
-    val serverUrl: String = "http://10.0.2.2:3001",
+    val serverUrl: String = "https://road-trip-dm.onrender.com",
     val connected: Boolean = false,
     val voiceState: VoiceState = VoiceState.IDLE,
     val voiceMode: String = "conversational",
